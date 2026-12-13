@@ -1,5 +1,6 @@
-"""Regenerate the bundled Reachy voice lines with the local Kokoro model."""
+"""Generate the study's matched voice banks and matching captions."""
 from pathlib import Path
+import json
 import sys
 import wave
 
@@ -9,46 +10,65 @@ from kokoro_onnx import Kokoro
 
 root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root.parent / "reachy-studio"))
-from interaction import MODELS, KOKORO_VOICE, kokoro_phonemes
+from interaction import MODELS, kokoro_phonemes
 
-output = root / "media" / "voice"
-output.mkdir(exist_ok=True)
-options = ort.SessionOptions()
-options.intra_op_num_threads = 2
-options.inter_op_num_threads = 1
-session = ort.InferenceSession(str(MODELS / "kokoro-v1.0.onnx"), sess_options=options,
-                               providers=["CPUExecutionProvider"])
-voice = Kokoro.from_session(session, str(MODELS / "voices-v1.0.bin"))
+speakers = {"heart": "af_heart", "fenrir": "am_fenrir"}
+lines = {
+    "size": "A larger ring can’t go on top of a smaller one.",
+    "goal": "Stack all five rings on peg 3 to finish.",
+    "top": "Only the top ring on each peg can move.",
+    "rules-goal": "Move the whole tower from peg 1 to peg 3.",
+    "rules-two": "Move one top ring at a time. Never put a larger ring on a smaller one.",
+    "rules-moves": "Each extra ring doubles the minimum moves, plus one. That’s 7, 15, then 31 moves.",
+    "collaborative-ready": "Let’s work together. You can ask me for a suggestion.",
+    "directive-ready": "Follow my instructions. Ask for the next move when needed.",
+    "collaborative-offer": "Would you like us to try a move together?",
+    "directive-offer": "Select a hint for the next instruction.",
+    "collaborative-dismiss": "We can come back to it later.",
+    "directive-dismiss": "Continue on your own.",
+    "warm-ready": "I’m glad to help. Ask for a hint anytime.",
+    "firm-ready": "Hints are available. Ask when needed.",
+    "warm-offer": "You’ve got this. Would you like a hint?",
+    "firm-offer": "A hint is available. Do you want it?",
+    "warm-dismiss": "Of course. I’m here if you need me.",
+    "firm-dismiss": "Hint dismissed.",
+}
+for disk, color in enumerate(("orange", "coral", "teal", "purple", "yellow")):
+    for source in range(1, 4):
+        for target in range(1, 4):
+            if source == target:
+                continue
+            key = f"{disk}-{source}-{target}"
+            move = f"the {color} ring from peg {source} to peg {target}"
+            lines["collaborative-"+key] = [f"How about moving {move}?", f"Let’s move {move}.", f"We could move {move}."][(disk+source+target)%3]
+            lines["directive-"+key] = f"Move {move}."
+            lines["warm-"+key] = ["You’ve got this.", "I’m with you.", "Happy to help."][(disk+source+target)%3] + f" Move {move}."
 
-def record(name, text):
-    phonemes = kokoro_phonemes(text, voice.tokenizer)
-    samples, rate = voice.create(phonemes, voice=KOKORO_VOICE, speed=.94, is_phonemes=True, trim=False)
+def record(name, text, bank):
+    spoken = text.replace("7, 15, then 31", "seven, fifteen, then thirty-one")
+    phonemes = kokoro_phonemes(spoken, voice.tokenizer)
+    samples, rate = voice.create(phonemes, voice=speakers[bank], speed=.96, is_phonemes=True, trim=False)
+    # Keep breath space at both ends and normalize active speech, with peak headroom.
+    active = np.flatnonzero(abs(samples) > .008)
+    if not len(active):
+        raise ValueError(name)
+    start, end = max(0, active[0]-int(.09*rate)), active[-1]+int(.19*rate)
+    samples = np.pad(samples[start:end], (0, max(0, end-len(samples))))
+    samples *= min(.09/np.sqrt(np.mean(samples**2)), .92/np.max(abs(samples)))
     with wave.open(str(output / (name + ".wav")), "wb") as stream:
         stream.setparams((1, 2, rate, 0, "NONE", "not compressed"))
-        stream.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
-
-VOICE_LINES = {
-    "try-this": "Try this.",
-    "next-up": "Next up.",
-    "youve-got-this": "You’ve got this.",
-    "size": "Larger rings must stay below smaller rings.",
-    "goal": "Stack every ring on peg three to finish.",
-    "top": "Only the top ring of each peg can move.",
-    "rules-goal": "Your goal is to move the whole tower from peg one to peg three.",
-    "rules-two": "Move one ring at a time, and always take the top ring. Never put a larger ring on a smaller one.",
-    "rules-moves": "Each extra ring doubles the minimum number of moves, then adds one. Three rings take seven moves. Four take fifteen. Five take thirty-one.",
-    "warm-ready": "Ready when you are. Ask me if you get stuck.",
-    "direct-ready": "Start when ready. Hints are available.",
-}
+        stream.writeframes((samples * 32767).astype("<i2").tobytes())
 
 if __name__ == "__main__":
-    requested = sys.argv[1:]
-    for name in requested or VOICE_LINES:
-        record(name, VOICE_LINES[name])
-    if not requested:
-        for disk, color in enumerate(("orange", "coral", "teal", "purple", "yellow")):
-            for source in range(1, 4):
-                for target in range(1, 4):
-                    if source != target:
-                        record(f"move-{disk}-{source}-{target}",
-                               f"Pick up the {color} ring from peg {source}. Place it on peg {target}.")
+    (root / "lines.js").write_text("window.REACHY_LINES = " + json.dumps(lines, ensure_ascii=False, indent=2) + ";\n", encoding="utf8")
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 3
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(str(MODELS / "kokoro-v1.0.onnx"), sess_options=options, providers=["CPUExecutionProvider"])
+    voice = Kokoro.from_session(session, str(MODELS / "voices-v1.0.bin"))
+    for bank in speakers:
+        output = root / "media" / "voice" / bank
+        output.mkdir(exist_ok=True, parents=True)
+        for name in sys.argv[1:] or lines:
+            record(name, lines[name], bank)
+            print(bank, name, flush=True)

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Reachy versions</title><link rel="stylesheet" href="study.css?v=pilot3">
+<style>main{padding:40px 0}h1,h2,p{margin-bottom:16px}h2{margin-top:32px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:16px}audio{display:block;width:100%;margin-bottom:16px}.sample h3{margin:0 0 10px}.sample p{min-height:48px}</style>
+<script src="lines.js?v=pilot3"></script></head>
+<body><main><div class="eyebrow">Research preview · No submissions</div>
+<h1>Compare Reachy’s voices</h1>
+<p>Listen to the same first move in each version, or open the five-ring round. All previews keep data on this device.</p>
+<a class="action" href="./?preview=full">Try the whole study</a>
+<h2>Voice and guidance</h2>
+<div id="main" class="grid"></div>
+<h2>Warmth</h2><p>Both versions use Heart and give the same instruction. One adds encouragement.</p>
+<div id="tone" class="grid"></div>
+<h2>Who initiates help?</h2><p>Both use Heart and collaborative wording. Wait 25 seconds after starting or try two illegal moves to compare the behavior.</p>
+<div class="grid"><a class="action" href="./?preview=heart-collaborative">Reachy offers help</a><a class="action" href="./?preview=heart-collaborative-passive">Help on request only</a></div></main>
+<script>
+for (const [voice, style, container] of [
+  ["heart","collaborative","main"],["fenrir","collaborative","main"],
+  ["heart","directive","main"],["fenrir","directive","main"],
+  ["heart","warm","tone"],["heart","firm","tone"]
+]) {
+  const key = (style === "firm" ? "directive" : style) + "-0-1-3";
+  const section = document.createElement("section");
+  section.className = "sample";
+  const label = [voice,style].map(s=>s[0].toUpperCase()+s.slice(1)).join(" · ");
+  section.innerHTML = '<h3>'+label+'</h3><p>'+window.REACHY_LINES[key]+'</p><audio controls preload="none" aria-label="'+label+'" src="media/voice/'+voice+'/'+key+'.wav"></audio><a class="primary action" href="./?preview='+voice+'-'+style+'">Try this version →</a>';
+  document.getElementById(container).append(section);
+}
+document.addEventListener("play",event=>{
+  for(const audio of document.querySelectorAll("audio")) if(audio!==event.target) audio.pause();
+}, true);
+</script></body></html>

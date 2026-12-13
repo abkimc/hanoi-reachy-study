@@ -1,16 +1,36 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-const config = window.STUDY_CONFIG;
+const config = { ...window.STUDY_CONFIG };
 const params = new URLSearchParams(location.search);
+const preview = params.get("preview");
+const protocols = {
+  "voice-style": ["heart-collaborative", "fenrir-collaborative", "heart-directive", "fenrir-directive"],
+  style: ["heart-collaborative", "heart-directive"],
+  voice: ["heart-collaborative", "fenrir-collaborative"],
+  warmth: ["heart-warm", "heart-firm"],
+  initiative: ["heart-collaborative", "heart-collaborative-passive"]
+};
+const demo = Object.values(protocols).flat().includes(preview);
+// Only the published study origin submits responses. Previews never send data.
+if (params.has("preview") || location.origin !== config.studyOrigin) config.formsEndpoint = "";
 const uuid = () => crypto.randomUUID();
 const run = { id: uuid(), code: "", condition: "", events: [] };
 const assignedCode = params.get("participant");
 const validCode = /^[A-Za-z0-9_-]{1,32}$/;
 run.code = validCode.test(assignedCode || "") ? assignedCode : "H-" + run.id.slice(0, 8).toUpperCase();
-$("participant").textContent = run.code;
+$("participant").textContent = config.formsEndpoint ? "Session " + run.code : "Preview · no uploads";
+function assign() {
+  const options = protocols[config.protocol];
+  const arm = demo ? preview : options[crypto.getRandomValues(new Uint8Array(1))[0] % options.length];
+  const [voice, style, passive] = arm.split("-");
+  run.assignment = { version: 3, protocol: demo ? "demo" : config.protocol, voice, style,
+    initiative: passive ? "on_request" : "offer" };
+  // The deployed Google Form accepts two legacy codes. The timeline holds the full assignment.
+  run.condition = ["directive", "firm"].includes(style) ? "direct" : "friendly";
+}
 $("privacy").textContent = config.formsEndpoint
-  ? "Your participant code, ratings, and task events will be saved to Google Forms."
+  ? "We save your session code, ratings, moves, hint use and audio playback events in Google Forms. Typed questions stay on your device."
   : "Preview mode. Download your session at the end to save a copy.";
 const stress = ["stress", "How stressed do you feel right now?", 0, 10, "No stress", "Extreme stress"];
 const followup = [
@@ -40,7 +60,7 @@ function makeRatings(id, items) {
       chip.textContent = value;
       const position = (value - min) / (max - min);
       const favorable = key === "stress" ? 1 - position : position;
-      chip.style.setProperty("--tone", "hsl(" + (5 + 140 * favorable) + " 68% 85%)");
+      chip.style.setProperty("--tone", ["direction", "initiative"].includes(key) ? "#e9e9ff" : "hsl(" + (5 + 140 * favorable) + " 72% 86%)");
       label.append(radio, chip);
       choices.append(label);
     }
@@ -58,6 +78,18 @@ function makeRatings(id, items) {
 makeRatings("preRatings", [stress]);
 makeRatings("midRatings", [stress]);
 makeRatings("postRatings", followup);
+makeRatings("checks", [
+  ["direction", "How did Reachy guide you?", 1, 7, "Gave instructions", "Made suggestions"],
+  ["initiative", "Who took the lead in offering or asking for help?", 1, 7, "I did", "Reachy did"],
+  ["natural", "Reachy’s voice sounded natural.", 1, 7]
+]);
+const natural = document.querySelector("[name=natural]").closest("fieldset");
+const perception = $("perceived");
+perception.after(natural);
+perception.onchange = () => {
+  natural.hidden = natural.disabled = !perception.value || perception.value === "unheard";
+};
+perception.onchange();
 function screen(id) {
   const screens = ["before", "puzzle", "between", "after"];
   const current = id === "puzzle" ? (assisted ? 2 : 1) : id === "between" ? 1 : id === "after" ? 3 : 0;
@@ -84,7 +116,8 @@ let phase = "orientation", started, deadline, t, count = 0, replyId = 0;
 let advice, lastMove, lastOffer = 0, offerReason, struggle = 0;
 let clipTimer;
 const voicePlayer = $("coachVoice");
-const colors = ["#ffc487", "#ef927d", "#7dd4c4", "#a9a4e8", "#e6d486"];
+const colors = ["#ff963b", "#fa6474", "#26bda8", "#8972fa", "#f9c945"];
+const colorNames = ["orange", "coral", "teal", "purple", "yellow"];
 const time = () => started === undefined ? null : Math.round(performance.now() - started);
 function log(type, details = {}) { run.events.push({ type, ms: time(), ...details }); }
 const topDisk = (state, peg) => state.indexOf(peg);
@@ -135,13 +168,14 @@ function draw() {
       piece.className = "disk";
       piece.dataset.disk = disk;
       piece.style.width = 43 + disk * 12 + "%";
-      piece.style.background = colors[disk];
+      piece.style.setProperty("--ring", colors[disk]);
       piece.setAttribute("aria-hidden", "true");
       stack.append(piece);
     });
     const label = document.createElement("span");
     label.textContent = "Peg " + (peg + 1) + (peg === pegCount - 1 ? " · Goal" : "");
     button.setAttribute("aria-label", label.textContent + ", " + stack.childElementCount + (stack.childElementCount === 1 ? " disk" : " disks"));
+    if (stack.childElementCount) button.setAttribute("aria-label", button.getAttribute("aria-label") + ", " + colorNames[topDisk(board, peg)] + " on top");
     button.append(rod, stack, label);
     $("board").append(button);
   }
@@ -155,9 +189,16 @@ function move(from, to, input) {
     $("moveNote").textContent = "Choose an empty peg or one with a larger disk on top.";
     log("illegal_move", { from: from + 1, to: to + 1, input });
     if (assisted && ++struggle >= 2) offerHelp("illegal_moves");
-    if (assisted) clip("retry");
+    if (assisted && $("offer").hidden && voicePlayer.paused) clip("retry");
   } else {
     board = moving.next;
+    if (assisted && (!$("offer").hidden || advice)) {
+      if (!$("offer").hidden) log("offer_passed", { reason: offerReason });
+      closeOffer();
+      silence();
+      clip("idle");
+      $("reply").textContent = "You can ask for the next move at any time.";
+    }
     if (phase === "running") {
       count++;
       lastMove = Date.now();
@@ -168,7 +209,7 @@ function move(from, to, input) {
         advice = null;
       }
     }
-    $("moveNote").textContent = "Choose your next disk.";
+    $("moveNote").textContent = "Choose your next ring.";
   }
   draw();
   $("moves").textContent = count + (count === 1 ? " move" : " moves");
@@ -224,21 +265,23 @@ function release(event) {
 }
 window.addEventListener("pointerup", release);
 window.addEventListener("pointercancel", release);
-function clip(name, hold = false) {
+function clip(name) {
   clearTimeout(clipTimer);
   const robot = $("robot");
-  robot.src = "media/" + name + ".webm?v=expressive-v2";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { robot.pause(); return; }
+  robot.src = "media/" + name + ".webm?v=3";
   robot.play().catch(() => {});
-  if (name !== "idle" && !hold) clipTimer = setTimeout(() => clip("idle"), 2900);
+  if (name !== "idle") clipTimer = setTimeout(() => clip("idle"), 2900);
 }
 function offerHelp(reason) {
-  if (!assisted || phase !== "running" || $("hint").disabled || !$("offer").hidden || Date.now() - lastOffer < 25000) return;
+  if (!assisted || phase !== "running" || run.assignment.initiative === "on_request"
+      || advice || !$("offer").hidden || Date.now() - lastOffer < 25000) return;
   lastOffer = Date.now();
   offerReason = reason;
   log("help_offered", { reason });
   $("offer").hidden = false;
-  $("reply").textContent = coachStyle().offer;
-  clip(coachStyle().offerClip);
+  $("hint").hidden = true;
+  say([cue("offer")], "thinking");
 }
 function tick() {
   const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -252,7 +295,7 @@ $("start").onclick = () => {
     silence();
     clip("idle");
     $("hearRules").hidden = true;
-    $("reply").textContent = coachStyle().ready.text;
+    say([cue("ready")]);
   }
   board = Array(diskCount).fill(0);
   selected = null;
@@ -263,8 +306,8 @@ $("start").onclick = () => {
   draw();
   $("start").hidden = true;
   $("stop").hidden = false;
-  $("hint").disabled = $("question").disabled = $("send").disabled = !assisted;
-  $("moveNote").textContent = "Select or drag the top disk.";
+  $("hint").hidden = $("ask").hidden = !assisted;
+  $("moveNote").textContent = "Drag a top ring or choose two pegs.";
   log("task_started");
   t = setInterval(tick, 250);
   tick();
@@ -281,7 +324,10 @@ function prepareRound(withReachy) {
   $("puzzle").classList.toggle("solo", !assisted);
   $("board").style.setProperty("--pegs", pegCount);
   $("taskTitle").textContent = "Move the tower to Peg " + pegCount;
-  $("moveNote").textContent = assisted ? "Round 2 · " + diskCount + " rings. Start the timer to ask Reachy for help." : "Round 1 · " + diskCount + " rings. Start the timer to move them on your own.";
+  $("roundLabel").textContent = (assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
+  $("moveNote").textContent = "Start the timer to unlock the rings.";
+  $("start").textContent = "Start round " + (assisted ? 2 : 1);
+  log("assignment", run.assignment);
   $("timer").textContent = Math.floor(config.roundSeconds / 60) + ":" + String(config.roundSeconds % 60).padStart(2, "0");
   $("timer").classList.remove("urgent");
   $("moves").textContent = "0 moves";
@@ -304,7 +350,12 @@ function end(outcome) {
   const record = { outcome, durationMs: time(), pegs: pegCount, disks: diskCount, events: run.events };
   run[round] = record;
   run.events = [];
-  queueRecord(round, record);
+  // Checks are stored in the existing timeline field, so send round 2 with the final survey.
+  if (!assisted) queueRecord(round, record);
+  else {
+    $("robot").pause();
+    clearTimeout(clipTimer);
+  }
   const result = {
     solved: "You solved the puzzle in " + count + " moves.",
     time_limit: "The time is up.",
@@ -315,127 +366,118 @@ function end(outcome) {
     screen("between");
     return;
   }
+  const initiative = document.querySelector("[name=initiative]").closest("fieldset");
+  initiative.disabled = initiative.hidden = !record.events.some(e => ["help_offered", "help_requested"].includes(e.type));
   $("outcome").textContent = result;
   screen("after");
   const closing = $("closing");
   closing.src = outcome === "solved" ? "media/success.webm" : "media/finish.webm";
-  closing.play().catch(() => {});
+  closing.src += "?v=3";
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) closing.play().catch(() => {});
 }
 $("stop").onclick = () => end("stopped");
+let speaking = null;
+const cue = kind => run.assignment.style + "-" + kind;
 function silence() {
   replyId++;
-  voicePlayer.pause();
   voicePlayer.onended = voicePlayer.onerror = null;
-  window.speechSynthesis?.cancel();
+  voicePlayer.pause();
+  if (speaking) log("audio_interrupted", { line: speaking });
+  speaking = null;
+  $("voiceStatus").textContent = $("sound").checked ? "Sound on" : "Captions only";
 }
-const coachStyles = {
-  friendly: {
-    speechClip: "hint", offerClip: "thinking", offer: "Want a hint? We can work it out.",
-    ready: { clip: "warm-ready", text: "Ready when you are. Ask me if you get stuck." },
-    dismiss: "Of course. I’m here if you need me."
-  },
-  direct: {
-    speechClip: "direct", offerClip: "direct", offer: "A next-move hint is available.",
-    ready: { clip: "direct-ready", text: "Start when ready. Hints are available." },
-    dismiss: "Hint dismissed."
-  }
-};
-const coachStyle = () => coachStyles[run.condition];
-function speakingClip(id) {
-  if (id === replyId && phase !== "done") clip(coachStyle().speechClip, true);
+function closeOffer() {
+  $("offer").hidden = true;
+  $("hint").hidden = false;
 }
-function finishSpeech(id) {
-  if (id === replyId && phase !== "done") clip("idle");
-}
-function deviceSpeech(text, id) {
-  if (!window.speechSynthesis) return;
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-US";
-  utterance.rate = .92;
-  utterance.onstart = () => speakingClip(id);
-  utterance.onend = utterance.onerror = () => finishSpeech(id);
-  window.speechSynthesis.speak(utterance);
-}
-$("sound").onchange = () => {
+function say(lines, animation = "hint") {
+  silence();
+  const id = replyId;
+  const captions = lines.map(key => window.REACHY_LINES[key]);
+  const briefing = lines.length > 2;
+  $("reply").textContent = briefing ? captions[0] : captions.join(" ");
+  clip(animation);
   if (!$("sound").checked) {
-    silence();
-    clip("idle");
+    if (briefing) roundRules.open = true;
+    return;
   }
-};
-function playCoachVoice(lines, text, id, showLine) {
-  let next = 0;
-  let fallbackStarted = false;
-  function fallback() {
-    if (id !== replyId || fallbackStarted) return;
-    fallbackStarted = true;
-    voicePlayer.onended = voicePlayer.onerror = null;
-    deviceSpeech(text, id);
-  }
+  let index = 0;
   function advance() {
-    if (id !== replyId || phase === "done" || fallbackStarted) return;
-    if (next === lines.length) return finishSpeech(id);
-    showLine?.(next);
-    voicePlayer.src = "media/voice/" + lines[next++] + ".wav";
-    voicePlayer.onended = advance;
-    voicePlayer.onerror = fallback;
+    if (id !== replyId || phase === "done") return;
+    if (index === lines.length) {
+      $("voiceStatus").textContent = "Sound on";
+      return clip("idle");
+    }
+    if (briefing) $("reply").textContent = captions[index];
+    const key = lines[index++];
+    const url = "media/voice/" + run.assignment.voice + "/" + key + ".wav";
+    const requested = performance.now();
+    $("voiceStatus").textContent = "Loading audio…";
+    const failed = () => {
+      if (id !== replyId) return;
+      silence();
+      log("audio_failed", { line: key });
+      $("voiceStatus").textContent = "Audio unavailable · captions on";
+      if (briefing) roundRules.open = true;
+      clip("idle");
+    };
+    voicePlayer.src = url;
+    voicePlayer.onended = () => {
+      if (id !== replyId) return;
+      log("audio_ended", { line: key });
+      speaking = null;
+      advance();
+    };
+    voicePlayer.onerror = failed;
     voicePlayer.play().then(() => {
-      if (next === 1) speakingClip(id);
-    }).catch(fallback);
+      if (id !== replyId || phase === "done") return;
+      speaking = key;
+      log("audio_started", { line: key, delayMs: Math.round(performance.now() - requested) });
+      $("voiceStatus").textContent = "Speaking…";
+      if (index === 1) clearTimeout(clipTimer);
+    }).catch(failed);
   }
   advance();
 }
-const ruleBriefing = [
-  { clip: "rules-goal", text: "Move the whole tower from Peg 1 to Peg 3." },
-  { clip: "rules-two", text: "Move only one top ring at a time. Never place a larger ring on a smaller one." },
-  { clip: "rules-moves", text: "Each extra ring doubles the minimum moves and adds one. 3 rings: 7 moves. 4: 15. 5: 31." }
-];
 function briefRules() {
-  silence();
-  const lines = [...ruleBriefing, coachStyle().ready];
-  const showLine = index => { $("reply").textContent = lines[index].text; };
-  showLine(0);
-  clip(coachStyle().speechClip);
-  if ($("sound").checked) playCoachVoice(lines.map(line => line.clip), lines.map(line => line.text).join(" "), replyId, showLine);
+  say(["rules-goal", "rules-two", "rules-moves"]);
 }
-$("hearRules").onclick = () => {
-  if (assisted && phase === "orientation") briefRules();
+$("sound").onchange = () => {
+  log("sound_setting", { enabled: $("sound").checked });
+  silence();
+  clip("idle");
+  if (phase === "orientation") briefRules();
 };
-const friendlyStarters = [
-  { clip: "try-this", text: "Try this." },
-  { clip: "next-up", text: "Next up." },
-  { clip: "youve-got-this", text: "You’ve got this." },
-  null
-];
-let friendlyHintCount = 0;
+$("hearRules").onclick = () => {
+  if (assisted && phase === "orientation") {
+    $("sound").checked = true;
+    log("rules_replayed");
+    briefRules();
+  }
+};
+let requestId = 0;
 function help(question, input) {
   if (!assisted || phase !== "running") return;
   if (Date.now() >= deadline) return end("time_limit");
+  const then = performance.now();
   const hint = solve(board);
   if (!hint) return;
-  silence();
-  const id = replyId;
-  const then = performance.now();
-  $("offer").hidden = true;
+  const id = ++requestId;
+  if (input !== "offer" && !$("offer").hidden) log("offer_passed", { reason: offerReason });
+  closeOffer();
   log(input === "offer" ? "offer_accepted" : "help_requested", { input, request: id });
   if (advice) log("hint_superseded", { request: advice.request });
   advice = { ...hint, request: id };
-  const instruction = "Pick up the " + ["orange", "coral", "teal", "purple", "yellow"][hint.disk]
-    + " ring from peg " + (hint.from + 1) + ". Place it on peg " + (hint.to + 1) + ".";
-  const friendly = run.condition === "friendly";
-  clip(coachStyle().speechClip);
-  log("hint_shown", { request: id, from: hint.from + 1, to: hint.to + 1, latencyMs: Math.round(performance.now() - then) });
-  const intro = question ? explainRule(question)
-    : friendly ? friendlyStarters[friendlyHintCount++ % friendlyStarters.length] : null;
-  const spoken = intro ? intro.text + " " + instruction : instruction;
-  const lines = intro ? [intro.clip] : [];
-  lines.push("move-" + hint.disk + "-" + (hint.from + 1) + "-" + (hint.to + 1));
-  $("reply").textContent = spoken;
-  if ($("sound").checked) playCoachVoice(lines, spoken, id);
+  const style = run.assignment.style === "firm" ? "directive" : run.assignment.style;
+  const key = [style, hint.disk, hint.from + 1, hint.to + 1].join("-");
+  const lines = question ? [explainRule(question), key] : [key];
+  say(lines);
+  log("hint_shown", { request: id, line: key, from: hint.from + 1, to: hint.to + 1, latencyMs: Math.round(performance.now() - then) });
 }
 function explainRule(question) {
-  if (/larger|smaller|size|big/i.test(question)) return { clip: "size", text: "Larger rings must stay below smaller rings." };
-  if (/goal|finish|win/i.test(question)) return { clip: "goal", text: "Stack every ring on peg 3 to finish." };
-  return { clip: "top", text: "Only the top ring of each peg can move." };
+  if (/larger|smaller|size|big/i.test(question)) return "size";
+  if (/goal|finish|win/i.test(question)) return "goal";
+  return "top";
 }
 $("hint").onclick = () => help("", "button");
 $("ask").onsubmit = event => {
@@ -447,9 +489,9 @@ $("ask").onsubmit = event => {
 };
 $("accept").onclick = () => help("", "offer");
 $("dismiss").onclick = () => {
-  $("offer").hidden = true;
+  closeOffer();
   log("offer_dismissed", { reason: offerReason });
-  $("reply").textContent = coachStyle().dismiss;
+  say([cue("dismiss")]);
 };
 
 function submitToForms(record) {
@@ -500,9 +542,7 @@ function queueRecord(stage, fields) {
 $("baseline").onsubmit = event => {
   event.preventDefault();
   run.pre = readRatings(event.currentTarget);
-  run.condition = config.condition === "random"
-    ? (crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? "friendly" : "direct")
-    : config.condition;
+  assign();
   queueRecord("before", { ratings: run.pre });
   prepareRound(false);
 };
@@ -516,10 +556,18 @@ $("followup").onsubmit = async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
-  run.post = readRatings(event.currentTarget);
+  if (!run.post) {
+    const { direction, initiative, natural, ...post } = readRatings(event.currentTarget);
+    run.post = post;
+    run.checks = { direction, initiative: initiative ?? null, natural: natural ?? null, perceived: perception.value };
+    run.assisted.events.push({ type: "perception", ms: null, ...run.checks });
+    queueRecord("assisted", run.assisted);
+    for (const control of event.currentTarget.querySelectorAll("input,select")) control.disabled = true;
+  }
   const record = { id: run.id, code: run.code, condition: run.condition, stage: "after", ratings: run.post };
   $("download").hidden = false;
   if (!config.formsEndpoint) {
+    $("followup").hidden = true;
     $("saveStatus").textContent = "Preview complete. Download the session record below.";
     return;
   }
@@ -530,6 +578,7 @@ $("followup").onsubmit = async event => {
       if (!(await upload.pending)) throw new Error("Google Forms did not confirm the " + upload.record.stage + " record.");
     }
     await submitToForms(record);
+    $("followup").hidden = true;
     $("saveStatus").textContent = "Session saved to Google Forms. Thank you.";
   } catch (error) {
     $("saveStatus").textContent = error.message + " Retry or download the record.";
@@ -546,4 +595,8 @@ $("download").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+if (demo) {
+  assign();
+  prepareRound(true);
+}
 })();
