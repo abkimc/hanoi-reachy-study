@@ -1,6 +1,6 @@
 window.REACHY_LINES = {
   "size": "A larger ring can’t go on top of a smaller one.",
-  "goal": "Stack all five rings on peg 3 to finish.",
+  "goal": "Stack all the rings on peg 3 to finish.",
   "top": "Only the top ring on each peg can move.",
   "rules-goal": "Move the whole tower from peg 1 to peg 3.",
   "rules-two": "Move one top ring at a time. Never put a larger ring on a smaller one.",

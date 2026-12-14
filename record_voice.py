@@ -12,10 +12,10 @@ root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root.parent / "reachy-studio"))
 from interaction import MODELS, kokoro_phonemes
 
-speakers = {"heart": "af_heart", "fenrir": "am_fenrir"}
+speakers = {"lily": "af_heart", "atlas": "am_michael"}
 lines = {
     "size": "A larger ring can’t go on top of a smaller one.",
-    "goal": "Stack all five rings on peg 3 to finish.",
+    "goal": "Stack all the rings on peg 3 to finish.",
     "top": "Only the top ring on each peg can move.",
     "rules-goal": "Move the whole tower from peg 1 to peg 3.",
     "rules-two": "Move one top ring at a time. Never put a larger ring on a smaller one.",
@@ -47,7 +47,10 @@ for disk, color in enumerate(("orange", "coral", "teal", "purple", "yellow")):
 def record(name, text, bank):
     spoken = text.replace("7, 15, then 31", "seven, fifteen, then thirty-one")
     phonemes = kokoro_phonemes(spoken, voice.tokenizer)
-    samples, rate = voice.create(phonemes, voice=speakers[bank], speed=.96, is_phonemes=True, trim=False)
+    samples, rate = voice.create(phonemes, voice=speakers[bank], speed=(.94 if bank == "lily" else 1.06), is_phonemes=True, trim=False)
+    # Slightly widen the register contrast, preserving a common 24 kHz file rate.
+    from scipy.signal import resample_poly
+    samples = resample_poly(samples, 100, 104 if bank == "lily" else 94)
     # Keep breath space at both ends and normalize active speech, with peak headroom.
     active = np.flatnonzero(abs(samples) > .008)
     if not len(active):

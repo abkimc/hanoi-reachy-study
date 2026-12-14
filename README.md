@@ -1,6 +1,6 @@
 # Hanoi with Reachy
 
-A self-guided study for phones and desktops. Serve the repository root over HTTPS or localhost. Each round uses three pegs and a five-minute timer. Participants solve a three-ring puzzle alone, report their stress, then solve a five-ring puzzle with Reachy. They can drag disks, tap two pegs, or use the keyboard. The goal is the last peg in each round. Participants can see the board before starting. Disk movement unlocks when the timer starts.
+A self-guided study for phones and desktops. Serve the repository root over HTTPS or localhost. All rounds use three pegs. Participants try three rings alone (2 minutes), report stress, then try four with Reachy (3 minutes). After submitting their final questionnaire they can choose five rings (5 minutes). They can drag disks, tap two pegs, or use the keyboard. The goal is the last peg in each round. Participants can see the board before starting. Disk movement unlocks when the timer starts.
 
 ## Participant links
 
@@ -21,27 +21,28 @@ Upload this folder's contents to the root of a GitHub repository. In **Settings 
 
 The Apps Script endpoint accepts public submissions. Its origin check limits where acknowledgments are sent. Treat unsolicited rows as possible and distribute unique pseudonymous participant codes. Avoid real names in links. The questionnaire is for a research pilot. The rapport items are exploratory, and the timer and behavior logs measure task performance and help use.
 
-## Protocol version 3
+## Protocol version 4
 
-The default `voice-style` protocol independently varies two recorded US English Kokoro voices (Heart and Fenrir) and two ways of giving the same move (collaborative suggestion or directive instruction). Each run draws one of four combinations with equal probability, without balancing or persistence across reloads. Speakers also differ in timbre and prosody. Interpret the comparison as two voices. Check perceived gender and naturalness before making broader claims.
+The class protocol `voice-initiative` independently varies recorded US English voices (Lily, a higher Heart, and Atlas, a lower Michael) and assistance timing (active or on request). All four arms use collaborative wording. Each run draws one of four combinations with equal probability, without balancing or persistence across reloads. Speakers also differ in timbre and prosody. Interpret the comparison as two voices. Check perceived gender and naturalness before making broader claims.
 
 Keep the protocol fixed throughout a cohort. The researcher can edit `protocol` in config.js before deployment for a separate pilot.
 
 | Protocol | Randomized comparison | Held constant |
 | --- | --- | --- |
-| voice-style | Heart or Fenrir × collaborative or directive | Offers enabled |
-| voice | Heart or Fenrir | Collaborative, offers enabled |
-| style | Collaborative or directive | Heart, offers enabled |
-| warmth | Encouraging or matter-of-fact wording | Heart, imperative move, offers enabled |
-| initiative | Offers or on request only | Heart, collaborative |
+| voice-initiative | Lily or Atlas × active or on request | Collaborative |
+| voice-style | Lily or Atlas × collaborative or directive | Offers enabled |
+| voice | Lily or Atlas | Collaborative, offers enabled |
+| style | Collaborative or directive | Lily, offers enabled |
+| warmth | Encouraging or matter-of-fact wording | Lily, imperative move, offers enabled |
+| initiative | Offers or on request only | Lily, collaborative |
 
-Offers require 25 seconds without a legal move or two invalid placements since the last legal move, with a 25-second cooldown and no pending offer or advice. Participants can decline, ignore or request help. Both voices use identical captions, matched gestures, the same planner and numbered pegs. Typed questions select a rule and next move locally. Playback failure preserves captions and logs the error. A generic fallback voice would change the assigned speaker. No live model or API key is required.
+Active assistance starts a new interval at the start and after every move reducing shortest-path distance to peg 3. A legal detour, an illegal attempt or tapping Wait leaves this interval running. Offer help at 15 s and supply a clue at 25 s, once per interval. No duplicate clue if the current advice is visible. In request-only mode, there are no timed interventions. Both voices use identical captions, matched gestures, the same planner and numbered pegs. Typed questions select a rule and next move locally. Playback failure preserves captions and logs the error. A generic fallback voice would change the assigned speaker. No live model or API key is required.
 
 ## Working with records
 
-The existing Google Form still receives five stages. Round 2 is sent on final submission so its timeline can include the perception checks. A participant who closes the final questionnaire early leaves partial data. The legacy Help style column is a compatibility code (friendly for collaborative or warm, direct for directive or firm). Use the assignment event in both task timelines for the actual version, protocol, voice, style and initiative. Perception is the last event in the assisted timeline. Naturalness is absent if no voice was heard. Initiative is absent if neither side initiated help.
+The existing Google Form receives five main stages. A completed optional challenge adds an assisted row under a different UUID with round=bonus and parentId in its assignment. The analysis script joins it separately. The spreadsheet has legacy style labels, so use the exported initiative column to distinguish timing. Round 2 is sent on final submission so its timeline can include the perception checks. A participant who closes the final questionnaire early leaves partial data. The legacy Help style column is a compatibility code (friendly for collaborative or warm, direct for directive or firm). Use the assignment event in both task timelines for the actual version, protocol, voice, style and initiative. Perception is the last event in the assisted timeline. Naturalness is absent if no voice was heard. Initiative is absent if neither side initiated help.
 
-Download the linked response tab as CSV and run `python integrations/session_summary.py responses.csv summary.csv` locally, outside any published folder. Use a new output filename. The script joins the five stages by run ID, reports incomplete runs and omits participant codes. Filter on version 3 and the chosen protocol. A blank version can indicate older data or no task timeline. Never commit study data. Count a hint as followed if the next legal move matches. Superseded hints and those without a subsequent legal move have no observed outcome. First request excludes accepted offers. The exploratory rapport score averages four items (understood, comfortable, coordinated, connected).
+Download the linked response tab as CSV and run `python integrations/session_summary.py responses.csv summary.csv` locally, outside any published folder. Use a new output filename. The script joins the five stages by run ID, reports incomplete runs and omits participant codes. Filter on version 4 and the chosen protocol. A blank version can indicate older data or no task timeline. Never commit study data. Count a hint as followed if the next legal move matches. Superseded hints and those without a subsequent legal move have no observed outcome. First request excludes accepted offers and automatic hints. For each source (automatic, offer, button, typed), divide followed by scorable when scorable is positive. elapsedMs records time to the next legal move. Check hint_unresolved and hint_superseded separately. The exploratory rapport score averages four items (understood, comfortable, coordinated, connected).
 
 ## Media
 

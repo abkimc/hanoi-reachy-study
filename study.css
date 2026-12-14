@@ -73,3 +73,6 @@ aside{padding:0;overflow:hidden}.robot-stage{position:relative;min-height:clamp(
 }
 @media(max-width:370px){#progress li:before{display:none}.coach{grid-template-columns:1fr 1.6fr}.minimum{font-size:12px}button.peg{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#challenge{padding:18px 0;border-top:1px solid var(--line)}#challenge p{margin:10px 0 16px}#challenge button{margin-bottom:8px}
+#bonusRetry{margin:8px 0}#saveStatus{font-weight:600}

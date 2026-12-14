@@ -5,11 +5,12 @@ const config = { ...window.STUDY_CONFIG };
 const params = new URLSearchParams(location.search);
 const preview = params.get("preview");
 const protocols = {
-  "voice-style": ["heart-collaborative", "fenrir-collaborative", "heart-directive", "fenrir-directive"],
-  style: ["heart-collaborative", "heart-directive"],
-  voice: ["heart-collaborative", "fenrir-collaborative"],
-  warmth: ["heart-warm", "heart-firm"],
-  initiative: ["heart-collaborative", "heart-collaborative-passive"]
+  "voice-initiative": ["lily-collaborative", "atlas-collaborative", "lily-collaborative-passive", "atlas-collaborative-passive"],
+  "voice-style": ["lily-collaborative", "atlas-collaborative", "lily-directive", "atlas-directive"],
+  style: ["lily-collaborative", "lily-directive"],
+  voice: ["lily-collaborative", "atlas-collaborative"],
+  warmth: ["lily-warm", "lily-firm"],
+  initiative: ["lily-collaborative", "lily-collaborative-passive"]
 };
 const demo = Object.values(protocols).flat().includes(preview);
 // Only the published study origin submits responses. Previews never send data.
@@ -24,8 +25,8 @@ function assign() {
   const options = protocols[config.protocol];
   const arm = demo ? preview : options[crypto.getRandomValues(new Uint8Array(1))[0] % options.length];
   const [voice, style, passive] = arm.split("-");
-  run.assignment = { version: 3, protocol: demo ? "demo" : config.protocol, voice, style,
-    initiative: passive ? "on_request" : "offer" };
+  run.assignment = { version: 4, protocol: demo ? "demo" : config.protocol, voice, style,
+    initiative: passive ? "on_request" : "active" };
   // The deployed Google Form accepts two legacy codes. The timeline holds the full assignment.
   run.condition = ["directive", "firm"].includes(style) ? "direct" : "friendly";
 }
@@ -113,7 +114,12 @@ document.querySelector(".board-panel").append(roundRules);
 let assisted = false, diskCount = config.soloDisks;
 let board = Array(diskCount).fill(0), selected = null, drag = null;
 let phase = "orientation", started, deadline, t, count = 0, replyId = 0;
-let advice, lastMove, lastOffer = 0, offerReason, struggle = 0;
+let advice, lastProgress, offered, given, bonus = false, roundSeconds;
+let offerReason = "no_progress";
+function resetProgress() {
+  lastProgress = Date.now();
+  offered = given = false;
+}
 let clipTimer;
 const voicePlayer = $("coachVoice");
 const colors = ["#ff963b", "#fa6474", "#26bda8", "#8972fa", "#f9c945"];
@@ -137,18 +143,27 @@ function neighbors(state) {
   }
   return moves;
 }
-function solve(state) {
-  const queue = [{ state, first: null }], seen = new Set([state.join("")]);
-  for (const node of queue) {
-    if (node.state.every(peg => peg === pegCount - 1)) return node.first;
-    for (const move of neighbors(node.state)) {
-      const key = move.next.join("");
-      if (seen.has(key)) continue;
-      seen.add(key);
-      queue.push({ state: move.next, first: node.first || move });
+// Reverse BFS gives an exact distance for every legal board, including detours.
+const distanceTables = new Map();
+function distance(state) {
+  if (!distanceTables.has(state.length)) {
+    const goal = Array(state.length).fill(pegCount - 1);
+    const queue = [goal], table = new Map([[goal.join(""), 0]]);
+    for (const node of queue) {
+      const d = table.get(node.join(""));
+      for (const {next} of neighbors(node)) {
+        const key = next.join("");
+        if (table.has(key)) continue;
+        table.set(key, d + 1);
+        queue.push(next);
+      }
     }
+    distanceTables.set(state.length, table);
   }
-  return null;
+  return distanceTables.get(state.length).get(state.join(""));
+}
+function solve(state) {
+  return neighbors(state).find(move => distance(move.next) < distance(state));
 }
 function draw() {
   $("board").replaceChildren();
@@ -188,10 +203,12 @@ function move(from, to, input) {
   if (!moving) {
     $("moveNote").textContent = "Choose an empty peg or one with a larger disk on top.";
     log("illegal_move", { from: from + 1, to: to + 1, input });
-    if (assisted && ++struggle >= 2) offerHelp("illegal_moves");
     if (assisted && $("offer").hidden && voicePlayer.paused) clip("retry");
   } else {
+    const before = distance(board);
     board = moving.next;
+    const remaining = distance(board), progress = remaining < before;
+    if (progress) resetProgress();
     if (assisted && (!$("offer").hidden || advice)) {
       if (!$("offer").hidden) log("offer_passed", { reason: offerReason });
       closeOffer();
@@ -201,11 +218,9 @@ function move(from, to, input) {
     }
     if (phase === "running") {
       count++;
-      lastMove = Date.now();
-      struggle = 0;
-      log("move", { from: from + 1, to: to + 1, disk: moving.disk + 1, input, board: board.map(peg => peg + 1) });
+      log("move", { progress, remaining, from: from + 1, to: to + 1, disk: moving.disk + 1, input, board: board.map(peg => peg + 1) });
       if (advice) {
-        log("hint_outcome", { request: advice.request, followed: advice.from === from && advice.to === to });
+        log("hint_outcome", { request: advice.request, input: advice.input, elapsedMs: time() - advice.shownMs, followed: advice.from === from && advice.to === to });
         advice = null;
       }
     }
@@ -273,22 +288,27 @@ function clip(name) {
   robot.play().catch(() => {});
   if (name !== "idle") clipTimer = setTimeout(() => clip("idle"), 2900);
 }
-function offerHelp(reason) {
-  if (!assisted || phase !== "running" || run.assignment.initiative === "on_request"
-      || advice || !$("offer").hidden || Date.now() - lastOffer < 25000) return;
-  lastOffer = Date.now();
-  offerReason = reason;
-  log("help_offered", { reason });
-  $("offer").hidden = false;
-  $("hint").hidden = true;
-  say([cue("offer")], "thinking");
+function checkAssistance() {
+  if (!assisted || phase !== "running" || run.assignment.initiative !== "active") return;
+  const waitMs = Date.now() - lastProgress;
+  if (waitMs >= config.clueMs && !given) {
+    given = offered = true;
+    // Never replay a hint for the same board if it is already visible.
+    if (!advice) help("", "automatic");
+  } else if (waitMs >= config.offerMs && !offered && !given && !advice) {
+    offered = true;
+    log("help_offered", { reason: offerReason, waitMs });
+    $("offer").hidden = false;
+    $("hint").hidden = true;
+    say([cue("offer")], "thinking");
+  }
 }
 function tick() {
   const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   $("timer").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   $("timer").classList.toggle("urgent", seconds <= 60);
   if (!seconds) end("time_limit");
-  else if (Date.now() - lastMove >= 25000) offerHelp("inactivity");
+  else checkAssistance();
 }
 $("start").onclick = () => {
   if (assisted) {
@@ -301,34 +321,39 @@ $("start").onclick = () => {
   selected = null;
   phase = "running";
   started = performance.now();
-  lastMove = Date.now();
-  deadline = lastMove + config.roundSeconds * 1000;
+  resetProgress();
+  deadline = lastProgress + roundSeconds * 1000;
   draw();
   $("start").hidden = true;
   $("stop").hidden = false;
   $("hint").hidden = $("ask").hidden = !assisted;
   $("moveNote").textContent = "Drag a top ring or choose two pegs.";
-  log("task_started");
+  log("task_started", { limitSeconds: roundSeconds, remaining: distance(board) });
   t = setInterval(tick, 250);
   tick();
 };
 function prepareRound(withReachy) {
   assisted = withReachy;
-  diskCount = assisted ? config.assistedDisks : config.soloDisks;
+  diskCount = bonus ? 5 : assisted ? config.assistedDisks : config.soloDisks;
+  roundSeconds = bonus ? config.bonusSeconds : assisted ? config.assistedSeconds : config.soloSeconds;
+  $("progress").hidden = bonus;
+  $("offer").hidden = $("hint").hidden = $("ask").hidden = true;
+  $("question").value = "";
+  roundRules.open = false;
   phase = "orientation";
   board = Array(diskCount).fill(0);
   started = undefined;
   selected = advice = null;
-  count = struggle = lastOffer = 0;
+  count = 0;
   $("coachPanel").hidden = !assisted;
   $("puzzle").classList.toggle("solo", !assisted);
   $("board").style.setProperty("--pegs", pegCount);
   $("taskTitle").textContent = "Move the tower to Peg " + pegCount;
-  $("roundLabel").textContent = (assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
+  $("roundLabel").textContent = (bonus ? "Optional challenge" : assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
   $("moveNote").textContent = "Start the timer to unlock the rings.";
-  $("start").textContent = "Start round " + (assisted ? 2 : 1);
-  log("assignment", run.assignment);
-  $("timer").textContent = Math.floor(config.roundSeconds / 60) + ":" + String(config.roundSeconds % 60).padStart(2, "0");
+  $("start").textContent = bonus ? "Start challenge" : "Start round " + (assisted ? 2 : 1);
+  log("assignment", { ...run.assignment, round: bonus ? "bonus" : assisted ? "assisted" : "solo", parentId: bonus ? run.id : undefined });
+  $("timer").textContent = Math.floor(roundSeconds / 60) + ":" + String(roundSeconds % 60).padStart(2, "0");
   $("timer").classList.remove("urgent");
   $("moves").textContent = "0 moves";
   $("start").hidden = false;
@@ -345,8 +370,11 @@ function end(outcome) {
   phase = "done";
   clearInterval(t);
   silence();
+  if (advice) log("hint_unresolved", { request: advice.request, input: advice.input });
+  if (assisted && !$("offer").hidden) log("offer_expired", { reason: "round_end" });
+  if (drag) { drag.ghost?.remove(); drag = null; }
   log("task_ended", { outcome });
-  const round = assisted ? "assisted" : "solo";
+  const round = bonus ? "bonus" : assisted ? "assisted" : "solo";
   const record = { outcome, durationMs: time(), pegs: pegCount, disks: diskCount, events: run.events };
   run[round] = record;
   run.events = [];
@@ -366,8 +394,17 @@ function end(outcome) {
     screen("between");
     return;
   }
+  if (bonus) {
+    screen("after");
+    $("after").querySelector("h1").textContent = "Challenge complete";
+    $("after").querySelector(".eyebrow").textContent = "Five rings";
+    $("closing").hidden = true;
+    $("outcome").textContent = result;
+    saveBonus();
+    return;
+  }
   const initiative = document.querySelector("[name=initiative]").closest("fieldset");
-  initiative.disabled = initiative.hidden = !record.events.some(e => ["help_offered", "help_requested"].includes(e.type));
+  initiative.disabled = initiative.hidden = !record.events.some(e => ["help_offered", "help_requested", "automatic_hint"].includes(e.type));
   $("outcome").textContent = result;
   screen("after");
   const closing = $("closing");
@@ -463,16 +500,17 @@ function help(question, input) {
   const hint = solve(board);
   if (!hint) return;
   const id = ++requestId;
-  if (input !== "offer" && !$("offer").hidden) log("offer_passed", { reason: offerReason });
+  if (input !== "offer" && !$("offer").hidden) log(input === "automatic" ? "offer_expired" : "offer_passed", { reason: offerReason });
   closeOffer();
-  log(input === "offer" ? "offer_accepted" : "help_requested", { input, request: id });
+  log(input === "automatic" ? "automatic_hint" : input === "offer" ? "offer_accepted" : "help_requested",
+      { input, request: id, waitMs: Date.now() - lastProgress });
   if (advice) log("hint_superseded", { request: advice.request });
-  advice = { ...hint, request: id };
+  advice = { ...hint, request: id, input, shownMs: time() };
   const style = run.assignment.style === "firm" ? "directive" : run.assignment.style;
   const key = [style, hint.disk, hint.from + 1, hint.to + 1].join("-");
   const lines = question ? [explainRule(question), key] : [key];
   say(lines);
-  log("hint_shown", { request: id, line: key, from: hint.from + 1, to: hint.to + 1, latencyMs: Math.round(performance.now() - then) });
+  log("hint_shown", { request: id, input, disk: hint.disk + 1, line: key, from: hint.from + 1, to: hint.to + 1, latencyMs: Math.round(performance.now() - then) });
 }
 function explainRule(question) {
   if (/larger|smaller|size|big/i.test(question)) return "size";
@@ -491,7 +529,9 @@ $("accept").onclick = () => help("", "offer");
 $("dismiss").onclick = () => {
   closeOffer();
   log("offer_dismissed", { reason: offerReason });
-  say([cue("dismiss")]);
+  silence();
+  clip("idle");
+  $("reply").textContent = "Keep playing. I’ll give a hint if you still need it.";
 };
 
 function submitToForms(record) {
@@ -568,6 +608,7 @@ $("followup").onsubmit = async event => {
   $("download").hidden = false;
   if (!config.formsEndpoint) {
     $("followup").hidden = true;
+    $("challenge").hidden = false;
     $("saveStatus").textContent = "Preview complete. Download the session record below.";
     return;
   }
@@ -579,6 +620,7 @@ $("followup").onsubmit = async event => {
     }
     await submitToForms(record);
     $("followup").hidden = true;
+    $("challenge").hidden = false;
     $("saveStatus").textContent = "Session saved to Google Forms. Thank you.";
   } catch (error) {
     $("saveStatus").textContent = error.message + " Retry or download the record.";
@@ -586,6 +628,25 @@ $("followup").onsubmit = async event => {
     button.disabled = false;
   }
 };
+$("leave").onclick = () => { $("challenge").hidden = true; };
+$("bonusStart").onclick = () => {
+  $("challenge").hidden = true;
+  bonus = true;
+  run.bonusId = uuid();
+  prepareRound(true);
+};
+async function saveBonus() {
+  $("bonusRetry").hidden = true;
+  if (!config.formsEndpoint) {
+    $("saveStatus").textContent = "Preview complete. Download your record below.";
+    return;
+  }
+  $("saveStatus").textContent = "Saving your challenge…";
+  const ok = await sendRecord({ id: run.bonusId, code: run.code, condition: run.condition, stage: "assisted", ...run.bonus });
+  $("saveStatus").textContent = ok ? "Challenge saved. Thank you." : "Your survey is saved. Retry the challenge save or download your record.";
+  $("bonusRetry").hidden = ok;
+}
+$("bonusRetry").onclick = saveBonus;
 $("download").onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(run, null, 2)], { type: "application/json" }));
   const link = document.createElement("a");

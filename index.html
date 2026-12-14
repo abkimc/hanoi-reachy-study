@@ -3,15 +3,15 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>Tower of Hanoi · Reachy Lab</title>
- <link rel="stylesheet" href="study.css?v=pilot3">
- <script src="config.js?v=pilot3" defer></script><script src="lines.js?v=pilot3" defer></script><script src="study.js?v=pilot3" defer></script>
+ <link rel="stylesheet" href="study.css?v=class4">
+ <script src="config.js?v=class4" defer></script><script src="lines.js?v=class4" defer></script><script src="study.js?v=class4" defer></script>
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5046cf"/><path d="M13 8v9m14-9v9" stroke="white" stroke-width="2" stroke-linecap="round"/><rect x="6" y="14" width="28" height="17" rx="7" fill="white"/><path stroke="#23214b" stroke-width="2" d="M15 22h11"/><circle cx="14" cy="22" r="5" fill="#23214b"/><circle cx="26" cy="22" r="4" fill="#23214b"/></svg>Reachy <span>Lab</span></div><span id="participant"></span></header>
 <main>
  <ol id="progress"><li>Welcome</li><li>Solo</li><li>With Reachy</li><li>Reflection</li></ol>
  <section id="before">
-  <div class="intro"><div><div class="eyebrow">Two rounds · 5 minutes each</div><h1>Tower of Hanoi</h1><p>Start with three rings on your own. Then try five with Reachy, your puzzle partner.</p></div><img src="media/tower.svg" alt="Reachy Mini beside the three-peg puzzle"></div>
+  <div class="intro"><div><div class="eyebrow">Two rounds · 5 minutes of play</div><h1>Tower of Hanoi</h1><p>Try three rings on your own in 2 minutes, then four with Reachy in 3 minutes. After the survey, you can try five rings in 5 minutes.</p></div><img src="media/tower.svg" alt="Reachy Mini beside the three-peg puzzle"></div>
   <div class="onboard"><details class="rules" open><summary>How to play</summary>
    <p>Move the whole stack from <b>Peg 1</b> to <b>Peg 3</b>. Use Peg 2 for temporary moves.</p>
    <ol><li>Move one ring at a time. Only the top ring can move.</li><li>Never put a larger ring on a smaller one.</li></ol>
@@ -24,7 +24,7 @@
   <button class="primary">Continue to round 1 <span aria-hidden="true">→</span></button></form></div>
  </section>
  <section id="puzzle" hidden>
-  <div class="task-head"><div><div id="roundLabel" class="eyebrow"></div><h1 id="taskTitle">Move the tower to Peg 3</h1></div><strong id="timer" role="timer" aria-label="Time remaining">5:00</strong></div>
+  <div class="task-head"><div><div id="roundLabel" class="eyebrow"></div><h1 id="taskTitle">Move the tower to Peg 3</h1></div><strong id="timer" role="timer" aria-label="Time remaining">2:00</strong></div>
   <div class="play-layout"><div class="board-panel">
    <p id="moveNote" role="status"></p><div id="board" aria-label="Hanoi puzzle board"></div>
    <div class="board-footer"><span id="moves">0 moves</span><button id="start" class="primary">Start round</button><button id="stop" hidden>End round</button></div>
@@ -34,7 +34,7 @@
    <div class="coach">
    <div class="sound-row"><label><input id="sound" type="checkbox" checked> Voice</label><span id="voiceStatus" role="status"></span></div>
    <button id="hearRules" type="button">Replay rules</button>
-   <button id="hint" class="primary" hidden>Ask for a hint</button><div id="offer" hidden><button id="accept" class="primary">Get hint</button><button id="dismiss">No thanks</button></div>
+   <button id="hint" class="primary" hidden>Ask for a hint</button><div id="offer" hidden><button id="accept" class="primary">Get hint</button><button id="dismiss">Wait</button></div>
    <form id="ask" hidden><div><input id="question" aria-label="Ask a puzzle question" maxlength="220" placeholder="Ask about a rule or move"><button id="send">Ask</button></div></form>
    </div>
   </aside></div>
@@ -47,7 +47,10 @@
   <label class="select-label" for="perceived">How did Reachy’s voice sound to you?</label>
   <select id="perceived" required><option value="">Choose one</option><option value="feminine">Feminine</option><option value="masculine">Masculine</option><option value="neither">Neither or both</option><option value="uncertain">Unsure</option><option value="unheard">I didn’t hear the voice</option></select>
   <button class="primary">Save and finish</button></form>
-  <p id="saveStatus" role="status"></p><button id="download" hidden>Download session record</button>
+  <p id="saveStatus" role="status"></p><div id="challenge" hidden><h2>Want to try five rings?</h2><p>Your survey is complete. This extra 5-minute round with Reachy is optional. We record it separately.</p>
+  <button id="bonusStart" class="primary">Try five rings</button> <button id="leave">Finish here</button></div>
+  <button id="bonusRetry" hidden>Retry challenge save</button>
+  <button id="download" hidden>Download session record</button>
  </section>
 </main><footer>Reachy Mini study · Recorded animation and speech · No camera or microphone needed</footer>
 </body></html>
