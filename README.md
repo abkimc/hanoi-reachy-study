@@ -29,8 +29,8 @@ Keep the protocol fixed throughout a cohort. The researcher can edit `protocol` 
 
 | Protocol | Randomized comparison | Held constant |
 | --- | --- | --- |
-| voice-initiative | Lily or Atlas × active or on request | Collaborative |
-| voice-style | Lily or Atlas × collaborative or directive | Offers enabled |
+| voice-initiative | Lily or Atlas x active or on request | Collaborative |
+| voice-style | Lily or Atlas x collaborative or directive | Offers enabled |
 | voice | Lily or Atlas | Collaborative, offers enabled |
 | style | Collaborative or directive | Lily, offers enabled |
 | warmth | Encouraging or matter-of-fact wording | Lily, imperative move, offers enabled |
