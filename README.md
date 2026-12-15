@@ -4,6 +4,8 @@ A self-guided study for phones and desktops. Serve the repository root over HTTP
 
 ## Participant links
 
+After consent and the initial stress rating, Reachy explains the goal, the rules and the minimum moves using the assigned voice. Only the untimed three-ring introduction offers replay. Starting the solo timer stops the audio and hides Reachy. The four-ring and optional five-ring rounds skip the briefing. The assignment event includes `rulesBefore: "solo"` to distinguish this flow from earlier sessions. Treat the first round as an unassisted performance baseline after exposure to the assigned voice.
+
 Add `?participant=P001` to prefill a pseudonymous code or let the site generate one. The participant provides consent and three stress ratings: before, between rounds, and after. The final questionnaire also captures their experience with Reachy. The app assigns a condition once per run after consent. Use [the preview page](preview.html) to compare versions or try the full study without uploading anything. Share the plain study link with participants.
 
 Both rounds record moves, illegal attempts, time, and outcome. The assisted round also records requests, proactive offers, and whether the next legal move followed the latest hint. Free-text questions are omitted from exports. All five records share a run ID and participant code. The board and order both change across rounds, so the difference between rounds combines board difficulty, practice, and assistance.

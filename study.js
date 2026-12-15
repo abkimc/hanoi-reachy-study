@@ -25,7 +25,7 @@ function assign() {
   const options = protocols[config.protocol];
   const arm = demo ? preview : options[crypto.getRandomValues(new Uint8Array(1))[0] % options.length];
   const [voice, style, passive] = arm.split("-");
-  run.assignment = { version: 4, protocol: demo ? "demo" : config.protocol, voice, style,
+  run.assignment = { version: 4, rulesBefore: "solo", protocol: demo ? "demo" : config.protocol, voice, style,
     initiative: passive ? "on_request" : "active" };
   // The deployed Google Form accepts two legacy codes. The timeline holds the full assignment.
   run.condition = ["directive", "firm"].includes(style) ? "direct" : "friendly";
@@ -311,11 +311,18 @@ function tick() {
   else checkAssistance();
 }
 $("start").onclick = () => {
+  if (phase !== "orientation") return;
+  silence();
+  $("hearRules").hidden = true;
   if (assisted) {
-    silence();
     clip("idle");
-    $("hearRules").hidden = true;
     say([cue("ready")]);
+  } else {
+    clearTimeout(clipTimer);
+    $("robot").pause();
+    $("coachPanel").hidden = true;
+    $("puzzle").classList.add("solo");
+    window.scrollTo(0, 0);
   }
   board = Array(diskCount).fill(0);
   selected = null;
@@ -345,8 +352,10 @@ function prepareRound(withReachy) {
   started = undefined;
   selected = advice = null;
   count = 0;
-  $("coachPanel").hidden = !assisted;
-  $("puzzle").classList.toggle("solo", !assisted);
+  // Reachy introduces the task before solo play. Only the timed solo task is unassisted.
+  $("coachPanel").hidden = false;
+  $("hearRules").hidden = assisted;
+  $("puzzle").classList.remove("solo");
   $("board").style.setProperty("--pegs", pegCount);
   $("taskTitle").textContent = "Move the tower to Peg " + pegCount;
   $("roundLabel").textContent = (bonus ? "Optional challenge" : assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
@@ -361,7 +370,9 @@ function prepareRound(withReachy) {
   screen("puzzle");
   draw();
   if (assisted) {
-    $("hearRules").hidden = false;
+    $("reply").textContent = window.REACHY_LINES[cue("ready")];
+    clip("idle");
+  } else {
     briefRules();
   }
 }
@@ -417,6 +428,7 @@ let speaking = null;
 const cue = kind => run.assignment.style + "-" + kind;
 function silence() {
   replyId++;
+  if (!assisted && phase === "orientation") $("start").textContent = "Start round 1";
   voicePlayer.onended = voicePlayer.onerror = null;
   voicePlayer.pause();
   if (speaking) log("audio_interrupted", { line: speaking });
@@ -439,9 +451,11 @@ function say(lines, animation = "hint") {
     return;
   }
   let index = 0;
+  if (briefing) $("start").textContent = "Skip intro & start";
   function advance() {
     if (id !== replyId || phase === "done") return;
     if (index === lines.length) {
+      if (briefing) $("start").textContent = "Start round 1";
       $("voiceStatus").textContent = "Sound on";
       return clip("idle");
     }
@@ -477,16 +491,17 @@ function say(lines, animation = "hint") {
   advance();
 }
 function briefRules() {
+  if (assisted || phase !== "orientation") return;
   say(["rules-goal", "rules-two", "rules-moves"]);
 }
 $("sound").onchange = () => {
   log("sound_setting", { enabled: $("sound").checked });
   silence();
   clip("idle");
-  if (phase === "orientation") briefRules();
+  if (!assisted && phase === "orientation") briefRules();
 };
 $("hearRules").onclick = () => {
-  if (assisted && phase === "orientation") {
+  if (!assisted && phase === "orientation") {
     $("sound").checked = true;
     log("rules_replayed");
     briefRules();

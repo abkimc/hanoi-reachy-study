@@ -4,7 +4,7 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>Tower of Hanoi · Reachy Lab</title>
  <link rel="stylesheet" href="study.css?v=class4">
- <script src="config.js?v=class4" defer></script><script src="lines.js?v=class4" defer></script><script src="study.js?v=class4" defer></script>
+ <script src="config.js?v=class4" defer></script><script src="lines.js?v=class4" defer></script><script src="study.js?v=solo-intro-1" defer></script>
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5046cf"/><path d="M13 8v9m14-9v9" stroke="white" stroke-width="2" stroke-linecap="round"/><rect x="6" y="14" width="28" height="17" rx="7" fill="white"/><path stroke="#23214b" stroke-width="2" d="M15 22h11"/><circle cx="14" cy="22" r="5" fill="#23214b"/><circle cx="26" cy="22" r="4" fill="#23214b"/></svg>Reachy <span>Lab</span></div><span id="participant"></span></header>
@@ -21,7 +21,8 @@
   <form id="baseline"><h2>Before you begin</h2><div id="preRatings"></div>
   <p id="privacy"></p>
   <label class="consent"><input type="checkbox" required> <span>I agree to take part. I can stop at any time. Earlier responses may already be saved.</span></label>
-  <button class="primary">Continue to round 1 <span aria-hidden="true">→</span></button></form></div>
+  <p>Reachy will explain the rules with sound and captions before you play alone. The timer waits for you.</p>
+  <button class="primary">Hear the rules <span aria-hidden="true">→</span></button></form></div>
  </section>
  <section id="puzzle" hidden>
   <div class="task-head"><div><div id="roundLabel" class="eyebrow"></div><h1 id="taskTitle">Move the tower to Peg 3</h1></div><strong id="timer" role="timer" aria-label="Time remaining">2:00</strong></div>
@@ -39,7 +40,7 @@
    </div>
   </aside></div>
  </section>
- <section id="between" hidden><div class="eyebrow">Halfway there</div><h1>Round 1 complete</h1><p id="soloOutcome"></p><form id="checkpoint"><div id="midRatings"></div><p>Next, Reachy will explain the rules aloud. Turn up your volume or follow the captions. The timer waits for you.</p><button class="primary">Meet Reachy <span aria-hidden="true">→</span></button></form></section>
+ <section id="between" hidden><div class="eyebrow">Halfway there</div><h1>Round 1 complete</h1><p id="soloOutcome"></p><form id="checkpoint"><div id="midRatings"></div><p>Next, try four rings in three minutes. You can ask Reachy for help during this round.</p><button class="primary">Continue to round 2 <span aria-hidden="true">→</span></button></form></section>
  <section id="after" hidden><div class="closing"><div><div class="eyebrow">Round 2 complete</div><h1>How did it feel?</h1><p id="outcome"></p></div><video id="closing" muted playsinline poster="media/reachy.jpg?v=3" aria-label="Reachy closing reaction"></video></div>
   <form id="followup"><div id="postRatings"></div>
   <h2>About the guidance</h2>
