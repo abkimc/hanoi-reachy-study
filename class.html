@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="he">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>ריצ׳י בכיתה</title>
+ <link rel="stylesheet" href="study.css?v=class4">
+ <style>#progress,#before,#between,#ask,.minimum{display:none!important}#participant,#reply,#moveNote,.rules,legend,#after,.task-head>div{direction:rtl;text-align:right}#postRatings fieldset{padding:6px 0}#postRatings label{font-size:16px}.ratings,.anchors{direction:ltr}#after{max-width:660px}main{padding-top:10px}#reply{line-height:1.25}#roundLabel{letter-spacing:0}#start{font-size:18px}</style></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5046cf"/><path d="M13 8v9m14-9v9" stroke="white" stroke-width="2" stroke-linecap="round"/><rect x="6" y="14" width="28" height="17" rx="7" fill="white"/><path stroke="#23214b" stroke-width="2" d="M15 22h11"/><circle cx="14" cy="22" r="5" fill="#23214b"/><circle cx="26" cy="22" r="4" fill="#23214b"/></svg>Reachy <span>Lab</span></div><span id="participant"></span></header>
+<main>
+ <ol id="progress"><li>Welcome</li><li>Solo</li><li>With Reachy</li><li>Reflection</li></ol>
+ <section id="before">
+  <div><details class="rules"><summary>כללי החידה</summary><p>העבירו את המגדל ליתד 3. מותר להזיז רק טבעת עליונה, ורק ליתד ריקה או לטבעת גדולה יותר.</p></details>
+  </div></section><section id="puzzle" hidden>
+  <div class="task-head"><div><div id="roundLabel" class="eyebrow"></div><h1 id="taskTitle">Move the tower to Peg 3</h1></div><strong id="timer" role="timer" aria-label="Time remaining">2:00</strong></div>
+  <div class="play-layout"><div class="board-panel">
+   <p id="moveNote" role="status"></p><div id="board" aria-label="Hanoi puzzle board"></div>
+   <div class="board-footer"><span id="moves">0 moves</span><button id="start" class="primary">Start round</button><button id="stop" hidden>סיום מוקדם</button></div>
+  </div>
+  <aside id="coachPanel" hidden><div class="robot-stage"><video id="robot" autoplay muted playsinline loop poster="media/reachy.jpg?v=3" src="media/idle.webm?v=3" aria-label="Reachy Mini playback"></video>
+   <audio id="coachVoice" preload="none"></audio><p id="reply" class="speech-bubble" aria-live="polite"></p></div>
+   <div class="coach">
+   <div class="sound-row"><label><input id="sound" type="checkbox" checked> שמע באנגלית</label><span id="voiceStatus" role="status"></span></div>
+   <button id="hearRules" type="button">השמעת הכללים</button>
+   <button id="hint" class="primary" hidden>בקשת רמז</button><div id="offer" hidden><button id="accept" class="primary">כן, רמז</button><button id="dismiss">אחכה</button></div>
+   <form id="ask" hidden><div><input id="question" aria-label="Ask a puzzle question" maxlength="220" placeholder="Ask about a rule or move"><button id="send">Ask</button></div></form>
+   </div>
+  </aside></div>
+ </section>
+ <section id="after" hidden><h1>איך היה המפגש עם ריצ׳י?</h1><p id="outcome"></p><form id="followup"><div id="postRatings"></div><button class="primary">סיום התרגול</button></form><p id="done" hidden>תודה! התשובות נשארו אצלכם בלבד. נמשיך לדיון בכיתה.</p></section></main><footer dir="rtl">הדגמה בלבד · אין איסוף תשובות, צילום או הקלטה</footer><script>
+(() => {
+"use strict";
+const $=id=>document.getElementById(id);
+const config={pegs:3,assistedDisks:4,soloDisks:3,assistedSeconds:120,offerMs:15000,clueMs:25000};
+const run={assignment:{voice:"lily",style:"collaborative",initiative:"active"}};
+$("participant").textContent="התנסות בלבד · ללא שמירה";
+const tr={"rules-goal":"המטרה היא להעביר את המגדל ליתד 3.","rules-two":"מזיזים רק טבעת עליונה. אין להניח גדולה על קטנה.","rules-moves":"לארבע טבעות צריך לפחות 15 מהלכים.","collaborative-ready":"אפשר לבקש ממני רמז בכל רגע.","collaborative-offer":"רוצים לנסות מהלך ביחד?"};
+function caption(key){
+ if(tr[key])return tr[key];
+ const [,disk,from,to]=key.split("-");
+ return "אולי נעביר את הטבעת "+["הכתומה","האדומה","הירוקה","הסגולה"][disk]+" מיתד "+from+" ליתד "+to+"?";
+}
+function screen(id){$("puzzle").hidden=id!=="puzzle";$("after").hidden=id!=="after";window.scrollTo(0,0);}
+function makeRatings(id, items) {
+  for (const [key, title, min, max, low = "Strongly disagree", high = "Strongly agree"] of items) {
+    const field = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = title;
+    const choices = document.createElement("div");
+    choices.className = "ratings";
+    choices.style.setProperty("--count", max - min + 1);
+    for (let value = min; value <= max; value++) {
+      const label = document.createElement("label");
+      const radio = document.createElement("input");
+      Object.assign(radio, { type: "radio", name: key, value, required: true });
+      radio.setAttribute("aria-label", String(value));
+      const chip = document.createElement("span");
+      chip.textContent = value;
+      const position = (value - min) / (max - min);
+      const favorable = key === "stress" ? 1 - position : position;
+      chip.style.setProperty("--tone", ["direction", "initiative"].includes(key) ? "#e9e9ff" : "hsl(" + (5 + 140 * favorable) + " 72% 86%)");
+      label.append(radio, chip);
+      choices.append(label);
+    }
+    const anchors = document.createElement("div");
+    anchors.className = "anchors";
+    for (const text of [low, high]) {
+      const anchor = document.createElement("span");
+      anchor.textContent = text;
+      anchors.append(anchor);
+    }
+    field.append(legend, choices, anchors);
+    $(id).append(field);
+  }
+}
+
+makeRatings("postRatings",["ריצ׳י הבין מה הייתי צריך.","הרגשתי בנוח עם ריצ׳י.","ריצ׳י ואני עבדנו היטב יחד.","הרגשתי חיבור לריצ׳י."].map((t,i)=>["item"+i,t,1,7,"כלל לא מסכים","מסכים מאוד"]));
+$("followup").onsubmit=e=>{e.preventDefault();e.currentTarget.reset();e.currentTarget.hidden=true;$("done").hidden=false;$("outcome").hidden=true;};
+const pegCount = config.pegs;
+const roundRules = document.querySelector("#before .rules").cloneNode(true);
+roundRules.open = false;
+document.querySelector(".board-panel").append(roundRules);
+let assisted = false, diskCount = config.soloDisks;
+let board = Array(diskCount).fill(0), selected = null, drag = null;
+let phase = "orientation", started, deadline, t, count = 0, replyId = 0;
+let advice, lastProgress, offered, given, bonus = false, roundSeconds;
+let offerReason = "no_progress";
+function resetProgress() {
+  lastProgress = Date.now();
+  offered = given = false;
+}
+let clipTimer;
+const voicePlayer = $("coachVoice");
+const colors = ["#ff963b", "#fa6474", "#26bda8", "#8972fa", "#f9c945"];
+const colorNames = ["orange", "coral", "teal", "purple", "yellow"];
+const time = () => started === undefined ? null : Math.round(performance.now() - started);
+function log() {}
+const topDisk = (state, peg) => state.indexOf(peg);
+function neighbors(state) {
+  const מהלכים = [];
+  for (let from = 0; from < pegCount; from++) {
+    const disk = topDisk(state, from);
+    if (disk < 0) continue;
+    for (let to = 0; to < pegCount; to++) {
+      const dest = topDisk(state, to);
+      if (to !== from && (dest < 0 || dest > disk)) {
+        const next = [...state];
+        next[disk] = to;
+        מהלכים.push({ from, to, disk, next });
+      }
+    }
+  }
+  return מהלכים;
+}
+// Reverse BFS gives an exact distance for every legal board, including detours.
+const distanceTables = new Map();
+function distance(state) {
+  if (!distanceTables.has(state.length)) {
+    const goal = Array(state.length).fill(pegCount - 1);
+    const queue = [goal], table = new Map([[goal.join(""), 0]]);
+    for (const node of queue) {
+      const d = table.get(node.join(""));
+      for (const {next} of neighbors(node)) {
+        const key = next.join("");
+        if (table.has(key)) continue;
+        table.set(key, d + 1);
+        queue.push(next);
+      }
+    }
+    distanceTables.set(state.length, table);
+  }
+  return distanceTables.get(state.length).get(state.join(""));
+}
+function solve(state) {
+  return neighbors(state).find(move => distance(move.next) < distance(state));
+}
+function draw() {
+  $("board").replaceChildren();
+  for (let peg = 0; peg < pegCount; peg++) {
+    const button = document.createElement("button");
+    button.className = "peg";
+    button.disabled = phase !== "running";
+    button.dataset.peg = peg;
+    button.setAttribute("aria-pressed", String(selected === peg));
+    const rod = document.createElement("span");
+    rod.className = "rod";
+    const stack = document.createElement("span");
+    stack.className = "stack";
+    board.forEach((position, disk) => {
+      if (position !== peg) return;
+      const piece = document.createElement("span");
+      piece.className = "disk";
+      piece.dataset.disk = disk;
+      piece.style.width = 43 + disk * 12 + "%";
+      piece.style.setProperty("--ring", colors[disk]);
+      piece.setAttribute("aria-hidden", "true");
+      stack.append(piece);
+    });
+    const label = document.createElement("span");
+    label.textContent = "יתד " + (peg + 1) + (peg === pegCount - 1 ? " · יעד" : "");
+    button.setAttribute("aria-label", label.textContent + ", " + stack.childElementCount + (stack.childElementCount === 1 ? " disk" : " disks"));
+    if (stack.childElementCount) button.setAttribute("aria-label", button.getAttribute("aria-label") + ", " + colorNames[topDisk(board, peg)] + " on top");
+    button.append(rod, stack, label);
+    $("board").append(button);
+  }
+}
+function move(from, to, input) {
+  if (phase !== "running") return;
+  if (Date.now() >= deadline) return end("time_limit");
+  const moving = neighbors(board).find(move => move.from === from && move.to === to);
+  selected = null;
+  if (!moving) {
+    $("moveNote").textContent = "בחרו יתד ריקה או טבעת גדולה יותר.";
+    log("illegal_move", { from: from + 1, to: to + 1, input });
+    if (assisted && $("offer").hidden && voicePlayer.paused) clip("retry");
+  } else {
+    const before = distance(board);
+    board = moving.next;
+    const remaining = distance(board), progress = remaining < before;
+    if (progress) resetProgress();
+    if (assisted && (!$("offer").hidden || advice)) {
+      if (!$("offer").hidden) log("offer_passed", { reason: offerReason });
+      closeOffer();
+      silence();
+      clip("idle");
+      $("reply").textContent = "אפשר לבקש את המהלך הבא בכל רגע.";
+    }
+    if (phase === "running") {
+      count++;
+      log("move", { progress, remaining, from: from + 1, to: to + 1, disk: moving.disk + 1, input, board: board.map(peg => peg + 1) });
+      if (advice) {
+        log("hint_outcome", { request: advice.request, input: advice.input, elapsedMs: time() - advice.shownMs, followed: advice.from === from && advice.to === to });
+        advice = null;
+      }
+    }
+    $("moveNote").textContent = "בחרו טבעת עליונה.";
+  }
+  draw();
+  $("moves").textContent = count + (count === 1 ? " מהלך" : " מהלכים");
+  if (input === "keyboard") $("board").children[to]?.focus();
+  if (phase === "running" && board.every(peg => peg === pegCount - 1)) end("solved");
+}
+let suppressClickUntil = 0;
+$("board").onclick = event => {
+  if (phase !== "running" || performance.now() < suppressClickUntil) return;
+  const pegButton = event.target.closest(".peg");
+  if (!pegButton) return;
+  const peg = Number(pegButton.dataset.peg);
+  if (selected !== null && selected !== peg) return move(selected, peg, event.detail === 0 ? "keyboard" : "tap");
+  selected = selected === peg || topDisk(board, peg) < 0 ? null : peg;
+  $("moveNote").textContent = selected === null ? "בחרו יתד עם טבעת." : "בחרו יתד יעד.";
+  draw();
+  if (event.detail === 0) $("board").children[peg].focus();
+};
+$("board").onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0 || phase !== "running") return;
+  const disk = event.target.closest(".disk");
+  if (!disk) return;
+  const from = Number(disk.closest(".peg").dataset.peg);
+  if (+disk.dataset.disk !== topDisk(board, from)) return;
+  drag = { id: event.pointerId, from, disk, x: event.clientX, y: event.clientY };
+};
+$("board").onpointermove = event => {
+  if (drag?.id !== event.pointerId) return;
+  if (!drag.ghost && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7) return;
+  if (!drag.ghost) {
+    drag.ghost = drag.disk.cloneNode();
+    drag.ghost.classList.add("ghost");
+    drag.ghost.style.width = drag.disk.getBoundingClientRect().width + "px";
+    document.body.append(drag.ghost);
+    $("board").setPointerCapture(event.pointerId);
+  }
+  drag.ghost.style.left = event.clientX + "px";
+  drag.ghost.style.top = event.clientY + "px";
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".peg");
+  for (const peg of $("board").children) peg.classList.toggle("drop", peg === target);
+};
+function release(event) {
+  if (drag?.id !== event.pointerId) return;
+  const active = drag;
+  drag = null;
+  if (!active.ghost) return;
+  active.ghost.remove();
+  for (const peg of $("board").children) peg.classList.remove("drop");
+  suppressClickUntil = performance.now() + 350;
+  if (event.type !== "pointerup") return;
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".peg");
+  if (target && +target.dataset.peg !== active.from) move(active.from, +target.dataset.peg, event.pointerType + "_drag");
+}
+window.addEventListener("pointerup", release);
+window.addEventListener("pointercancel", release);
+function clip(name) {
+  clearTimeout(clipTimer);
+  const robot = $("robot");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { robot.pause(); return; }
+  robot.src = "media/" + name + ".webm?v=3";
+  robot.play().catch(() => {});
+  if (name !== "idle") clipTimer = setTimeout(() => clip("idle"), 2900);
+}
+function checkAssistance() {
+  if (!assisted || phase !== "running" || run.assignment.initiative !== "active") return;
+  const waitMs = Date.now() - lastProgress;
+  if (waitMs >= config.clueMs && !given) {
+    given = offered = true;
+    // Never replay a hint for the same board if it is already visible.
+    if (!advice) help("", "automatic");
+  } else if (waitMs >= config.offerMs && !offered && !given && !advice) {
+    offered = true;
+    log("help_offered", { reason: offerReason, waitMs });
+    $("offer").hidden = false;
+    $("hint").hidden = true;
+    say([cue("offer")], "thinking");
+  }
+}
+function tick() {
+  const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  $("timer").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  $("timer").classList.toggle("urgent", seconds <= 60);
+  if (!seconds) end("time_limit");
+  else checkAssistance();
+}
+$("start").onclick = () => {
+  if (assisted) {
+    silence();
+    clip("idle");
+    $("hearRules").hidden = true;
+    say([cue("ready")]);
+  }
+  board = Array(diskCount).fill(0);
+  selected = null;
+  phase = "running";
+  started = performance.now();
+  resetProgress();
+  deadline = lastProgress + roundSeconds * 1000;
+  draw();
+  $("start").hidden = true;
+  $("stop").hidden = false;
+  $("hint").hidden = $("ask").hidden = !assisted;
+  $("moveNote").textContent = "גררו טבעת עליונה או הקישו על שתי יתדות.";
+  log("task_started", { limitSeconds: roundSeconds, remaining: distance(board) });
+  t = setInterval(tick, 250);
+  tick();
+};
+function prepareRound(withReachy) {
+  assisted = withReachy;
+  diskCount = bonus ? 5 : assisted ? config.assistedDisks : config.soloDisks;
+  roundSeconds = bonus ? config.bonusSeconds : assisted ? config.assistedSeconds : config.soloSeconds;
+  $("progress").hidden = bonus;
+  $("offer").hidden = $("hint").hidden = $("ask").hidden = true;
+  $("question").value = "";
+  roundRules.open = false;
+  phase = "orientation";
+  board = Array(diskCount).fill(0);
+  started = undefined;
+  selected = advice = null;
+  count = 0;
+  $("coachPanel").hidden = !assisted;
+  $("puzzle").classList.toggle("solo", !assisted);
+  $("board").style.setProperty("--pegs", pegCount);
+  $("taskTitle").textContent = "Move the tower to Peg " + pegCount;
+  $("roundLabel").textContent = (bonus ? "Optional challenge" : assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
+  $("moveNote").textContent = "לחצו על התחלה כדי להזיז טבעות.";
+  $("start").textContent = bonus ? "Start challenge" : "Start round " + (assisted ? 2 : 1);
+  log("assignment", { ...run.assignment, round: bonus ? "bonus" : assisted ? "assisted" : "solo", parentId: bonus ? run.id : undefined });
+  $("timer").textContent = Math.floor(roundSeconds / 60) + ":" + String(roundSeconds % 60).padStart(2, "0");
+  $("timer").classList.remove("urgent");
+  $("moves").textContent = "0 מהלכים";
+  $("start").hidden = false;
+  $("stop").hidden = true;
+  screen("puzzle");
+  draw();
+  if (assisted) {
+    $("hearRules").hidden = false;
+    $("reply").textContent=tr["rules-goal"];
+  }
+}
+function end(outcome){
+ if(phase!=="running")return;
+ phase="done";clearInterval(t);clearTimeout(clipTimer);silence();$("robot").pause();drag?.ghost?.remove();drag=null;
+ $("outcome").textContent=(outcome==="solved"?"פתרתם את החידה. ":"הסבב הסתיים. ")+"דרגו את ארבעת ההיגדים לתרגול בלבד. התשובות אינן נשלחות.";
+ screen("after");
+}
+$("stop").onclick = () => end("stopped");
+let speaking = null;
+const cue = kind => run.assignment.style + "-" + kind;
+function silence() {
+  replyId++;
+  voicePlayer.onended = voicePlayer.onerror = null;
+  voicePlayer.pause();
+  if (speaking) log("audio_interrupted", { line: speaking });
+  speaking = null;
+  $("voiceStatus").textContent = $("sound").checked ? "שמע פעיל" : "כתוביות";
+}
+function closeOffer() {
+  $("offer").hidden = true;
+  $("hint").hidden = false;
+}
+function say(lines, animation = "hint") {
+  silence();
+  const id = replyId;
+  const captions = lines.map(caption);
+  const briefing = lines.length > 2;
+  $("reply").textContent = briefing ? captions[0] : captions.join(" ");
+  clip(animation);
+  if (!$("sound").checked) {
+    if (briefing) roundRules.open = true;
+    return;
+  }
+  let index = 0;
+  function advance() {
+    if (id !== replyId || phase === "done") return;
+    if (index === lines.length) {
+      $("voiceStatus").textContent = "שמע פעיל";
+      return clip("idle");
+    }
+    if (briefing) $("reply").textContent = captions[index];
+    const key = lines[index++];
+    const url = "media/voice/" + run.assignment.voice + "/" + key + ".wav";
+    const requested = performance.now();
+    $("voiceStatus").textContent = "טוען…";
+    const failed = () => {
+      if (id !== replyId) return;
+      silence();
+      log("audio_failed", { line: key });
+      $("voiceStatus").textContent = "יש כתוביות";
+      if (briefing) roundRules.open = true;
+      clip("idle");
+    };
+    voicePlayer.src = url;
+    voicePlayer.onended = () => {
+      if (id !== replyId) return;
+      log("audio_ended", { line: key });
+      speaking = null;
+      advance();
+    };
+    voicePlayer.onerror = failed;
+    voicePlayer.play().then(() => {
+      if (id !== replyId || phase === "done") return;
+      speaking = key;
+      log("audio_started", { line: key, delayMs: Math.round(performance.now() - requested) });
+      $("voiceStatus").textContent = "מדבר…";
+      if (index === 1) clearTimeout(clipTimer);
+    }).catch(failed);
+  }
+  advance();
+}
+function briefRules() {
+  say(["rules-goal", "rules-two", "rules-moves"]);
+}
+$("sound").onchange = () => {
+  log("sound_setting", { enabled: $("sound").checked });
+  silence();
+  clip("idle");
+  if (phase === "orientation") briefRules();
+};
+$("hearRules").onclick = () => {
+  if (assisted && phase === "orientation") {
+    $("sound").checked = true;
+    log("rules_replayed");
+    briefRules();
+  }
+};
+let requestId = 0;
+function help(question, input) {
+  if (!assisted || phase !== "running") return;
+  if (Date.now() >= deadline) return end("time_limit");
+  const then = performance.now();
+  const hint = solve(board);
+  if (!hint) return;
+  const id = ++requestId;
+  if (input !== "offer" && !$("offer").hidden) log(input === "automatic" ? "offer_expired" : "offer_passed", { reason: offerReason });
+  closeOffer();
+  log(input === "automatic" ? "automatic_hint" : input === "offer" ? "offer_accepted" : "help_requested",
+      { input, request: id, waitMs: Date.now() - lastProgress });
+  if (advice) log("hint_superseded", { request: advice.request });
+  advice = { ...hint, request: id, input, shownMs: time() };
+  const style = run.assignment.style === "firm" ? "directive" : run.assignment.style;
+  const key = [style, hint.disk, hint.from + 1, hint.to + 1].join("-");
+  const lines = question ? [explainRule(question), key] : [key];
+  say(lines);
+  log("hint_shown", { request: id, input, disk: hint.disk + 1, line: key, from: hint.from + 1, to: hint.to + 1, latencyMs: Math.round(performance.now() - then) });
+}
+function explainRule(question) {
+  if (/larger|smaller|size|big/i.test(question)) return "size";
+  if (/goal|finish|win/i.test(question)) return "goal";
+  return "top";
+}
+$("hint").onclick = () => help("", "button");
+$("ask").onsubmit = event => {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question) return;
+  $("question").value = "";
+  help(question, "typed");
+};
+$("accept").onclick = () => help("", "offer");
+$("dismiss").onclick = () => {
+  closeOffer();
+  log("offer_dismissed", { reason: offerReason });
+  silence();
+  clip("idle");
+  $("reply").textContent = "אפשר להמשיך לנסות לבד בינתיים.";
+};
+
+prepareRound(true);
+$("progress").hidden=true;
+$("taskTitle").textContent="העבירו את המגדל ליתד 3";
+$("roundLabel").textContent="סבב אחד עם ריצ׳י · ארבע טבעות";
+$("start").textContent="התחלה";
+})();
+</script></body></html>
