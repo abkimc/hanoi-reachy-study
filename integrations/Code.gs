@@ -1,10 +1,90 @@
+const METRICS = {
+  roundName: "Round", played: "Audio starts", finished: "Audio completions", failed: "Audio failures",
+  interrupted: "Audio interruptions", muted: "Muted prompts", sound: "Sound at start",
+  started: "Start UTC", ended: "End UTC", offerTimes: "Offers (ms)",
+  moves: "Legal moves", errors: "Illegal moves", progress: "Progress moves",
+  requests: "Independent requests", first: "First request (ms)", offers: "Offers",
+  accepted: "Offers accepted", declined: "Offers dismissed", passed: "Offers passed", expired: "Offers expired",
+  shown: "Hints shown", automatic: "Automatic hints", scorable: "Scorable hints", followed: "Hints followed",
+  clueLog: "Hints (ms | source | disk | move | result | delay ms)",
+  perceived: "Perceived voice", natural: "Voice naturalness", direction: "Perceived help style",
+  lead: "Perceived initiative", rapport: "Rapport mean"
+};
+
+function metrics_(data) {
+  const a = {};
+  const es = data.events || [];
+  const count = type => es.filter(e => e.type === type).length;
+  const check = data.checks || es.find(e => e.type === "perception");
+  if (check) {
+    if (["masculine","feminine","neither","uncertain","unheard"].includes(check.perceived)) a.perceived = check.perceived;
+    for (const k of ["natural","direction","initiative"]) {
+      if (Number.isInteger(check[k]) && check[k] >= 1 && check[k] <= 7) a[k === "initiative" ? "lead" : k] = check[k];
+    }
+  }
+  if (data.stage === "after") {
+    a.rapport = ["understood","comfortable","coordinated","connected"].reduce((n,k) => n + data.ratings[k], 0) / 4;
+  }
+  if (!es.length) return a;
+  const round = es.find(e => e.type === "assignment")?.round;
+  a.roundName = round === "bonus" ? "bonus" : data.stage;
+  a.played = count("audio_started");
+  a.finished = count("audio_ended");
+  a.failed = count("audio_failed");
+  a.interrupted = count("audio_interrupted");
+  a.muted = count("audio_muted");
+  const start = es.find(e => e.type === "task_started");
+  const end = es.find(e => e.type === "task_ended");
+  if (typeof start?.soundEnabled === "boolean") a.sound = start.soundEnabled ? "On" : "Off";
+  if (Number.isFinite(Date.parse(start?.startedUtc))) a.started = new Date(start.startedUtc).toISOString();
+  if (Number.isFinite(Date.parse(end?.endedUtc))) a.ended = new Date(end.endedUtc).toISOString();
+  a.moves = count("move");
+  a.errors = count("illegal_move");
+  a.progress = es.filter(e => e.type === "move" && e.progress).length;
+  if (data.stage !== "assisted") return a;
+  a.requests = count("help_requested");
+  const first = es.find(e => e.type === "help_requested");
+  if (first && Number.isInteger(first.ms)) a.first = first.ms;
+  a.offers = count("help_offered");
+  if (a.offers) a.offerTimes = es.filter(e => e.type === "help_offered").map(e => Number(e.ms)).join("; ");
+  a.accepted = count("offer_accepted");
+  a.declined = count("offer_dismissed");
+  a.passed = count("offer_passed");
+  a.expired = count("offer_expired");
+  a.shown = count("hint_shown");
+  a.automatic = count("automatic_hint");
+  a.scorable = count("hint_outcome");
+  a.followed = es.filter(e => e.type === "hint_outcome" && e.followed === true).length;
+  const results = new Map(es.filter(e => ["hint_outcome","hint_superseded","hint_unresolved"].includes(e.type)).map(e => [e.request,e]));
+  const hints = es.filter(e => e.type === "hint_shown").map(e => {
+    const r = results.get(e.request);
+    const source = ["automatic","button","typed","offer"].includes(e.input) ? e.input : "other";
+    const result = r?.type === "hint_outcome" ? (r.followed ? "yes" : "no") : r?.type === "hint_superseded" ? "replaced" : "no move";
+    return [Number(e.ms),source,Number(e.disk),Number(e.from) + ">" + Number(e.to),result,r && Number.isInteger(r.elapsedMs) ? r.elapsedMs : "-"].join(" | ");
+  });
+  if (hints.length) a.clueLog = hints.join("; ");
+  return a;
+}
+
+function setupMeasurements() {
+  setupAssignments();
+  const form = FormApp.openById(PropertiesService.getScriptProperties().getProperty("FORM_ID"));
+  const existing = form.getItems().map(item => item.getTitle());
+  for (const title of Object.values(METRICS)) {
+    if (!existing.includes(title)) form.addTextItem().setTitle(title);
+  }
+  const fields = Object.fromEntries(form.getItems().map(i => [i.getTitle(),i]));
+  for (const name of Object.values(METRICS)) fields[name].asTextItem().createResponse("1");
+  console.log("Validated " + Object.keys(METRICS).length + " measurements without submitting. Responses: " + form.getResponses().length);
+}
+
 const FIELDS = {
   key: "Record ID", code: "Participant code", condition: "Help style", stage: "Study stage",
   stress: "Current stress", understood: "Felt understood", comfortable: "Felt comfortable",
   coordinated: "Worked well together", connected: "Felt connected", reuse: "Would use again",
   warmth: "Perceived warmth", competence: "Perceived competence",
   pegs: "Peg count", disks: "Disk count", outcome: "Puzzle outcome", durationMs: "Puzzle duration (ms)", events: "Task event timeline (JSON)",
-  voice: "Voice", initiative: "Initiative"
+  voice: "Voice", initiative: "Initiative", ...METRICS
 };
 
 // Run once in the account that should own the study responses.
@@ -27,21 +107,27 @@ function doPost(e) {
   if (!allowed || origin !== allowed || !/^[a-f0-9-]{36}$/.test(nonce || "")) {
     return HtmlService.createHtmlOutput("Invalid study submission.");
   }
-  let ok = false;
+  let ok = false, checked = false;
   try {
     if (!payload || payload.length > 500000) throw new Error("Invalid response size");
     const data = JSON.parse(payload);
-    recordStudyResponse(data);
-    ok = true;
+    if (e.parameter.validateOnly === "1") {
+      data.id = "00000000-0000-4000-b000-000000000000";
+      recordStudyResponse(data, true);
+      checked = true;
+    } else {
+      recordStudyResponse(data);
+      ok = true;
+    }
   } catch (error) {
     console.warn(String(error));
   }
-  const message = JSON.stringify({ nonce, ok });
+  const message = JSON.stringify({ nonce, ok, checked });
   return HtmlService.createHtmlOutput("<script>window.top.postMessage(" + message + "," + JSON.stringify(allowed) + ");</script>")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-function recordStudyResponse(data) {
+function recordStudyResponse(data, validateOnly = false) {
   if (!/^[a-f0-9-]{36}$/.test(data.id || "") || !/^[A-Za-z0-9_-]{1,32}$/.test(data.code || "")
       || !["before", "solo", "between", "assisted", "after"].includes(data.stage) || !["friendly", "direct"].includes(data.condition)) {
     throw new Error("Invalid study record");
@@ -69,10 +155,10 @@ function recordStudyResponse(data) {
     const items = Object.fromEntries(form.getItems().map(item => [item.getTitle(), item]));
     const keyItem = items[FIELDS.key];
     const duplicate = form.getResponses().some(response => response.getResponseForItem(keyItem)?.getResponse() === key);
-    if (duplicate) return;
-    const answers = { key, code: data.code, ...assignmentAnswers_(data), stage: data.stage };
+    if (duplicate && !validateOnly) return;
+    const answers = { key, code: data.code, ...assignmentAnswers_(data), stage: data.stage, ...metrics_(data) };
     for (const field of ratings) answers[field] = data.ratings[field];
-    if (isPuzzle) Object.assign(answers, { pegs: data.pegs, disks: data.disks, outcome: data.outcome, durationMs: data.durationMs, events: JSON.stringify(data.events) });
+    if (isPuzzle) Object.assign(answers, { pegs: data.pegs, disks: data.disks, outcome: data.outcome, durationMs: data.durationMs, events: encodeTimeline_(data.events) });
     const response = form.createResponse();
     for (const [field, value] of Object.entries(answers)) {
       const item = items[FIELDS[field]];
@@ -80,7 +166,7 @@ function recordStudyResponse(data) {
         ? item.asParagraphTextItem().createResponse(value)
         : item.asTextItem().createResponse(String(value)));
     }
-    response.submit();
+    if (!validateOnly) response.submit();
   } finally {
     lock.releaseLock();
   }
@@ -88,26 +174,87 @@ function recordStudyResponse(data) {
 
 // Run once on the existing linked form. Existing responses and item IDs stay intact.
 function setupAssignments() {
-  const form = FormApp.openById(PropertiesService.getScriptProperties().getProperty("FORM_ID"));
-  const items = Object.fromEntries(form.getItems().map(item => [item.getTitle(), item]));
-  for (const name of [FIELDS.key, FIELDS.code, FIELDS.condition, FIELDS.stage]) {
-    if (!items[name]) throw new Error("Unexpected form layout");
-  }
-  for (const name of [FIELDS.voice, FIELDS.initiative]) {
-    if (!items[name]) items[name] = form.addTextItem().setTitle(name);
-    items[name].asTextItem();
-  }
-  // Check the actual form fields without submitting a participant response.
-  for (const voice of ["lily", "atlas"]) {
-    for (const initiative of ["active", "on_request"]) {
-      const values = assignmentAnswers_({assignment: {voice, style: "collaborative", initiative}});
-      for (const [key, value] of Object.entries(values)) {
-        const answer = items[FIELDS[key]].asTextItem().createResponse(value);
-        if (answer.getResponse() !== value) throw new Error("Invalid field: " + key);
-      }
-      console.log([values.voice, values.condition, values.initiative].join(" / "));
+  const form = FormApp.openById(
+    PropertiesService.getScriptProperties().getProperty("FORM_ID")
+  );
+
+  let items = Object.fromEntries(
+    form.getItems().map(item => [item.getTitle(), item])
+  );
+
+  // Validate existing form structure.
+  for (const name of [
+    FIELDS.key,
+    FIELDS.code,
+    FIELDS.condition,
+    FIELDS.stage
+  ]) {
+    if (!items[name]) {
+      throw new Error("Missing form field: " + name);
     }
   }
+
+  // Add missing assignment fields.
+  for (const name of [FIELDS.voice, FIELDS.initiative]) {
+    if (!items[name]) {
+      form.addTextItem().setTitle(name);
+      console.log("Created field: " + name);
+    } else {
+      console.log("Field already exists: " + name);
+    }
+  }
+
+  // Reload all items as generic Item objects.
+  items = Object.fromEntries(
+    form.getItems().map(item => [item.getTitle(), item])
+  );
+
+  // Validate field types.
+  for (const name of [
+    FIELDS.voice,
+    FIELDS.condition,
+    FIELDS.initiative
+  ]) {
+    if (items[name].getType() !== FormApp.ItemType.TEXT) {
+      throw new Error("Expected text field: " + name);
+    }
+  }
+
+  // Test all eight experimental conditions.
+  let tested = 0;
+
+  for (const voice of ["lily", "atlas"]) {
+    for (const style of ["collaborative", "directive"]) {
+      for (const initiative of ["active", "on_request"]) {
+
+        const values = assignmentAnswers_({
+          assignment: { voice, style, initiative }
+        });
+
+        for (const [key, value] of Object.entries(values)) {
+          const answer = items[FIELDS[key]]
+            .asTextItem()
+            .createResponse(value);
+
+          if (answer.getResponse() !== value) {
+            throw new Error("Invalid field: " + key);
+          }
+        }
+
+        console.log([
+          values.voice,
+          values.condition,
+          values.initiative
+        ].join(" / "));
+
+        tested++;
+      }
+    }
+  }
+
+  console.log("SUCCESS: All " + tested + " conditions validated.");
+  console.log("Existing responses preserved.");
+  console.log("Form URL: " + form.getEditUrl());
 }
 
 function assignmentAnswers_(data) {
@@ -127,4 +274,12 @@ function assignmentAnswers_(data) {
     condition: a.style[0].toUpperCase() + a.style.slice(1),
     initiative: a.initiative === "active" ? "Active" : "Passive"
   };
+}
+
+function encodeTimeline_(events) {
+  const raw = JSON.stringify(events);
+  if (raw.length < 44000) return raw;
+  const compressed = "gzip:" + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(raw)).getBytes());
+  if (compressed.length >= 49000) throw new Error("Timeline exceeds cell limit");
+  return compressed;
 }
