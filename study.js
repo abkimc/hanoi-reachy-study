@@ -27,7 +27,7 @@ function assign() {
   const [voice, style, passive] = arm.split("-");
   run.assignment = { version: 4, rulesBefore: "solo", protocol: demo ? "demo" : config.protocol, voice, style,
     initiative: passive ? "on_request" : "active" };
-  // The deployed Google Form accepts two legacy codes. The timeline holds the full assignment.
+  // Keep the legacy code for older endpoints. Every submission also carries the full assignment.
   run.condition = ["directive", "firm"].includes(style) ? "direct" : "friendly";
 }
 $("privacy").textContent = config.formsEndpoint
@@ -551,6 +551,7 @@ $("dismiss").onclick = () => {
 
 function submitToForms(record) {
   if (!config.formsEndpoint) return Promise.resolve(false);
+  record = { ...record, assignment: run.assignment };
   return new Promise((resolve, reject) => {
     const nonce = uuid();
     const form = document.createElement("form");

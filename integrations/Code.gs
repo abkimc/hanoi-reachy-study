@@ -3,7 +3,8 @@ const FIELDS = {
   stress: "Current stress", understood: "Felt understood", comfortable: "Felt comfortable",
   coordinated: "Worked well together", connected: "Felt connected", reuse: "Would use again",
   warmth: "Perceived warmth", competence: "Perceived competence",
-  pegs: "Peg count", disks: "Disk count", outcome: "Puzzle outcome", durationMs: "Puzzle duration (ms)", events: "Task event timeline (JSON)"
+  pegs: "Peg count", disks: "Disk count", outcome: "Puzzle outcome", durationMs: "Puzzle duration (ms)", events: "Task event timeline (JSON)",
+  voice: "Voice", initiative: "Initiative"
 };
 
 // Run once in the account that should own the study responses.
@@ -69,7 +70,7 @@ function recordStudyResponse(data) {
     const keyItem = items[FIELDS.key];
     const duplicate = form.getResponses().some(response => response.getResponseForItem(keyItem)?.getResponse() === key);
     if (duplicate) return;
-    const answers = { key, code: data.code, condition: data.condition, stage: data.stage };
+    const answers = { key, code: data.code, ...assignmentAnswers_(data), stage: data.stage };
     for (const field of ratings) answers[field] = data.ratings[field];
     if (isPuzzle) Object.assign(answers, { pegs: data.pegs, disks: data.disks, outcome: data.outcome, durationMs: data.durationMs, events: JSON.stringify(data.events) });
     const response = form.createResponse();
@@ -83,4 +84,47 @@ function recordStudyResponse(data) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Run once on the existing linked form. Existing responses and item IDs stay intact.
+function setupAssignments() {
+  const form = FormApp.openById(PropertiesService.getScriptProperties().getProperty("FORM_ID"));
+  const items = Object.fromEntries(form.getItems().map(item => [item.getTitle(), item]));
+  for (const name of [FIELDS.key, FIELDS.code, FIELDS.condition, FIELDS.stage]) {
+    if (!items[name]) throw new Error("Unexpected form layout");
+  }
+  for (const name of [FIELDS.voice, FIELDS.initiative]) {
+    if (!items[name]) items[name] = form.addTextItem().setTitle(name);
+    items[name].asTextItem();
+  }
+  // Check the actual form fields without submitting a participant response.
+  for (const voice of ["lily", "atlas"]) {
+    for (const initiative of ["active", "on_request"]) {
+      const values = assignmentAnswers_({assignment: {voice, style: "collaborative", initiative}});
+      for (const [key, value] of Object.entries(values)) {
+        const answer = items[FIELDS[key]].asTextItem().createResponse(value);
+        if (answer.getResponse() !== value) throw new Error("Invalid field: " + key);
+      }
+      console.log([values.voice, values.condition, values.initiative].join(" / "));
+    }
+  }
+}
+
+function assignmentAnswers_(data) {
+  const logged = Array.isArray(data.events) && data.events.find(e => e && e.type === "assignment");
+  const a = data.assignment || logged;
+  if (!a) return {condition: data.condition};
+  if (!["lily", "atlas"].includes(a.voice) ||
+      !["collaborative", "directive", "warm", "firm"].includes(a.style) ||
+      !["active", "on_request", "passive"].includes(a.initiative)) {
+    throw new Error("Unknown study assignment");
+  }
+  if (logged && data.assignment && ["voice", "style", "initiative"].some(k => logged[k] !== a[k])) {
+    throw new Error("Conflicting study assignment");
+  }
+  return {
+    voice: a.voice === "lily" ? "Lily" : "Atlas",
+    condition: a.style[0].toUpperCase() + a.style.slice(1),
+    initiative: a.initiative === "active" ? "Active" : "Passive"
+  };
 }

@@ -35,6 +35,19 @@ def summarize(rows):
         result = {"session": session, "complete": len(stages)==5}
         for key in ("version","protocol","voice","style","initiative"):
             result[key] = assignment.get(key)
+        # Early exits can leave only questionnaire rows. Prefer task logs when available.
+        for name, column in (("voice","Voice"), ("style","Help style"), ("initiative","Initiative")):
+            values = {(row.get(column) or "").strip().lower() for row in stages.values()}
+            values -= {"", "friendly", "direct"}
+            if name == "initiative" and "passive" in values:
+                values.discard("passive")
+                values.add("on_request")
+            if result[name]:
+                values.add(result[name])
+            if len(values) > 1:
+                raise ValueError(f"Conflicting {name} in {session}")
+            result[name] = next(iter(values), None)
+        result["assistance_mode"] = {"active": "Active", "on_request": "Passive"}.get(result["initiative"])
         for key in ("perceived","natural","direction","initiative"):
             result["check_"+key] = checks.get(key)
         for stage in ("before","between","after"):
