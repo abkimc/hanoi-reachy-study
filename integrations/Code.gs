@@ -112,7 +112,7 @@ function doPost(e) {
     if (!payload || payload.length > 500000) throw new Error("Invalid response size");
     const data = JSON.parse(payload);
     if (e.parameter.validateOnly === "1") {
-      data.id = "00000000-0000-4000-b000-000000000000";
+      data.id = nonce;
       recordStudyResponse(data, true);
       checked = true;
     } else {
@@ -148,27 +148,35 @@ function recordStudyResponse(data, validateOnly = false) {
   }
   const key = data.id + ":" + data.stage;
   const properties = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(properties.getProperty("FORM_ID"));
+  const items = Object.fromEntries(form.getItems().map(item => [item.getTitle(), item]));
+  const answers = { key, code: data.code, ...assignmentAnswers_(data), stage: data.stage, ...metrics_(data) };
+  for (const field of ratings) answers[field] = data.ratings[field];
+  if (isPuzzle) Object.assign(answers, { pegs: data.pegs, disks: data.disks, outcome: data.outcome, durationMs: data.durationMs, events: encodeTimeline_(data.events) });
+  const response = form.createResponse();
+  for (const [field, value] of Object.entries(answers)) {
+    const item = items[FIELDS[field]];
+    response.withItemResponse(field === "events"
+      ? item.asParagraphTextItem().createResponse(value)
+      : item.asTextItem().createResponse(String(value)));
+  }
+
+  // Serialize only a short reservation. Different participants can use Forms concurrently.
+  const reservation = (validateOnly ? "check:" : "write:") + key;
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    const form = FormApp.openById(properties.getProperty("FORM_ID"));
-    const items = Object.fromEntries(form.getItems().map(item => [item.getTitle(), item]));
-    const keyItem = items[FIELDS.key];
-    const duplicate = form.getResponses().some(response => response.getResponseForItem(keyItem)?.getResponse() === key);
-    if (duplicate && !validateOnly) return;
-    const answers = { key, code: data.code, ...assignmentAnswers_(data), stage: data.stage, ...metrics_(data) };
-    for (const field of ratings) answers[field] = data.ratings[field];
-    if (isPuzzle) Object.assign(answers, { pegs: data.pegs, disks: data.disks, outcome: data.outcome, durationMs: data.durationMs, events: encodeTimeline_(data.events) });
-    const response = form.createResponse();
-    for (const [field, value] of Object.entries(answers)) {
-      const item = items[FIELDS[field]];
-      response.withItemResponse(field === "events"
-        ? item.asParagraphTextItem().createResponse(value)
-        : item.asTextItem().createResponse(String(value)));
-    }
-    if (!validateOnly) response.submit();
+    if (Number(properties.getProperty(reservation)) > Date.now()) throw new Error("Save in progress. Retry shortly.");
+    properties.setProperty(reservation, String(Date.now() + 420000));
   } finally {
     lock.releaseLock();
+  }
+  try {
+    const keyItem = items[FIELDS.key];
+    const duplicate = form.getResponses().some(saved => saved.getResponseForItem(keyItem)?.getResponse() === key);
+    if (!duplicate && !validateOnly) response.submit();
+  } finally {
+    properties.deleteProperty(reservation);
   }
 }
 

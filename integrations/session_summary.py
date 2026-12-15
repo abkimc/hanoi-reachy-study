@@ -1,9 +1,53 @@
 """Convert a linked Form sheet CSV into one row per study run. No network access."""
+import base64
+import gzip
 import csv
 import json
 import sys
 from collections import defaultdict
 from statistics import mean, median
+
+def read_events(row):
+    raw = row.get("Task event timeline (JSON)") or "[]"
+    if raw.startswith("gzip:"):
+        raw = gzip.decompress(base64.b64decode(raw[5:])).decode("utf-8")
+    return json.loads(raw)
+
+
+def hints(rows):
+    """One row per displayed clue. Preserve unresolved observations as missing."""
+    for row in rows:
+        if row.get("Study stage") != "assisted" or not row.get("Record ID"):
+            continue
+        events = read_events(row)
+        tag = next((e for e in events if e["type"] == "assignment"), {})
+        start = next((e for e in events if e["type"] == "task_started"), {})
+        session = row["Record ID"].rsplit(":", 1)[0]
+        for hint in events:
+            if hint["type"] != "hint_shown":
+                continue
+            request = hint.get("request")
+            related = [e for e in events if request is not None and e.get("request") == request]
+            result = next((e for e in related if e["type"] in
+                           ("hint_outcome", "hint_superseded", "hint_unresolved")), {})
+            trigger = next((e for e in related if e["type"] in
+                            ("help_requested", "offer_accepted", "automatic_hint")), {})
+            audio = [e for e in related if e.get("line") == hint.get("line")]
+            yield {
+                "session": tag.get("parentId", session), "run": session,
+                "round": tag.get("round", "assisted"), "start_utc": start.get("startedUtc"),
+                "voice": tag.get("voice"), "style": tag.get("style"), "initiative": tag.get("initiative"),
+                "request": request, "source": hint.get("input"), "trigger_ms": trigger.get("ms"),
+                "since_progress_ms": trigger.get("waitMs"), "shown_ms": hint.get("ms"),
+                "disk": hint.get("disk"), "from": hint.get("from"), "to": hint.get("to"),
+                "sound_enabled": hint.get("soundEnabled"),
+                "audio_start_ms": next((e["ms"] for e in audio if e["type"] == "audio_started"), None),
+                "audio_result": next((e["type"] for e in reversed(audio) if e["type"].startswith("audio_")), None),
+                "resolution": result.get("type"), "followed": result.get("followed"),
+                "next_move_ms": result.get("ms") if result.get("type") == "hint_outcome" else None,
+                "reaction_ms": result.get("elapsedMs")
+            }
+
 
 def summarize(rows):
     sessions = defaultdict(dict)
@@ -18,7 +62,7 @@ def summarize(rows):
     # use a distinct run ID, so join them by explicit parent, never by code.
     bonuses = {}
     for session, stages in list(sessions.items()):
-        events = json.loads(stages.get("assisted", {}).get("Task event timeline (JSON)") or "[]")
+        events = read_events(stages.get("assisted", {}))
         tag = next((e for e in events if e["type"] == "assignment" and e.get("round") == "bonus"), None)
         if tag:
             parent = tag["parentId"]
@@ -28,7 +72,7 @@ def summarize(rows):
             sessions.setdefault(parent, {})
     for session, stages in sessions.items():
         def events(stage):
-            return json.loads(stages.get(stage, {}).get("Task event timeline (JSON)") or "[]")
+            return read_events(stages.get(stage, {}))
         solo, task = events("solo"), events("assisted")
         assignment = next((e for e in task+solo if e["type"]=="assignment"), {})
         checks = next((e for e in task if e["type"]=="perception"), {})
@@ -48,15 +92,25 @@ def summarize(rows):
                 raise ValueError(f"Conflicting {name} in {session}")
             result[name] = next(iter(values), None)
         result["assistance_mode"] = {"active": "Active", "on_request": "Passive"}.get(result["initiative"])
-        for key in ("perceived","natural","direction","initiative"):
-            result["check_"+key] = checks.get(key)
+        for key, label in (("perceived", "Perceived voice"), ("natural", "Voice naturalness"),
+                           ("direction", "Perceived help style"), ("initiative", "Perceived initiative")):
+            value = (stages.get("after", {}).get(label) or stages.get("assisted", {}).get(label)
+                     or checks.get(key) or None)
+            result["check_"+key] = int(value) if value and key != "perceived" else value
         for stage in ("before","between","after"):
             result["stress_"+stage] = stages.get(stage, {}).get("Current stress")
         for name, timeline in (("solo",solo), ("assisted",task)):
             row = stages.get(name, {})
             result[name+"_outcome"] = row.get("Puzzle outcome")
             result[name+"_ms"] = row.get("Puzzle duration (ms)")
-            for kind in ("move","illegal_move"):
+            start = next((e for e in timeline if e["type"] == "task_started"), {})
+            end = next((e for e in timeline if e["type"] == "task_ended"), {})
+            result[name+"_start_utc"] = start.get("startedUtc")
+            result[name+"_end_utc"] = end.get("endedUtc")
+            result[name+"_sound_on"] = start.get("soundEnabled")
+            result[name+"_orientation_ms"] = start.get("orientationMs")
+            for kind in ("move","illegal_move","audio_started","audio_ended","audio_interrupted",
+                         "audio_muted","audio_failed","sound_setting","rules_replayed"):
                 result[name+"_"+kind] = sum(e["type"]==kind for e in timeline) if row else None
         bonus = bonuses.get(session, {})
         result["bonus_outcome"] = bonus.get("Puzzle outcome")
@@ -68,10 +122,14 @@ def summarize(rows):
             result[source+"_shown"] = sum(e["type"]=="hint_shown" and e.get("input")==source for e in task) if available else None
             result[source+"_scorable"] = len(observed) if available else None
             result[source+"_followed"] = sum(e["followed"] for e in observed) if available else None
+            result[source+"_followed_fraction"] = mean(e["followed"] for e in observed) if observed else None
             result[source+"_median_next_move_ms"] = median(e["elapsedMs"] for e in observed) if observed else None
         for kind in ("automatic_hint","offer_expired","hint_unresolved","audio_started","audio_failed","help_offered","offer_accepted","offer_dismissed","offer_passed","help_requested","hint_shown","hint_superseded","hint_outcome"):
             result[kind] = sum(e["type"]==kind for e in task) if task else None
         result["first_request_ms"] = next((e["ms"] for e in task if e["type"]=="help_requested"),None)
+        result["offer_acceptance_fraction"] = (result["offer_accepted"] / result["help_offered"]
+                                               if result["help_offered"] else None)
+        result["offer_times_ms"] = "|".join(str(e["ms"]) for e in task if e["type"] == "help_offered")
         outcomes = [e["followed"] for e in task if e["type"]=="hint_outcome"]
         result["followed_fraction"] = mean(outcomes) if outcomes else None
         rapport = ["Felt understood","Felt comfortable","Worked well together","Felt connected"]
@@ -84,10 +142,20 @@ def summarize(rows):
 if __name__ == "__main__":
     csv.field_size_limit(1000000)
     with open(sys.argv[1], encoding="utf-8-sig", newline="") as f:
-        rows = list(summarize(csv.DictReader(f)))
+        inputs = list(csv.DictReader(f))
+        rows = list(summarize(inputs))
     if not rows:
         sys.exit("No sessions in this file.")
     with open(sys.argv[2], "x", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+    if len(sys.argv) > 3:
+        detail = list(hints(inputs))
+        if detail:
+            with open(sys.argv[3], "x", encoding="utf-8-sig", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=list(detail[0]))
+                writer.writeheader()
+                writer.writerows(detail)
+        else:
+            print("No hints shown. No hint file created.")
