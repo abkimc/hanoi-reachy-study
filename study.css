@@ -76,3 +76,9 @@ aside{padding:0;overflow:hidden}.robot-stage{position:relative;min-height:clamp(
 
 #challenge{padding:18px 0;border-top:1px solid var(--line)}#challenge p{margin:10px 0 16px}#challenge button{margin-bottom:8px}
 #bonusRetry{margin:8px 0}#saveStatus{font-weight:600}
+.demographics{margin:0 0 16px}
+.demographics legend span{font-weight:400;color:var(--muted)}
+.demographics>div{display:grid;grid-template-columns:minmax(110px,2fr) minmax(0,3fr);gap:12px}
+.demographics label{font-size:14px;font-weight:600;min-width:0}
+.demographics input,.demographics select{display:block;width:100%;height:46px;min-width:0;margin:5px 0 0;border:1px solid #c7cbe1;padding:8px 10px;border-radius:12px;font-size:16px;font-weight:400;color:inherit;background:white}
+@media(max-width:420px){.demographics>div{grid-template-columns:1fr}}

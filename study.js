@@ -31,7 +31,7 @@ function assign() {
   run.condition = ["directive", "firm"].includes(style) ? "direct" : "friendly";
 }
 $("privacy").textContent = config.formsEndpoint
-  ? "We save your session code, ratings, moves, hint use and audio playback events in Google Forms. Typed questions stay on your device."
+  ? "We save your session code, ratings, moves, hint use, audio playback events and any age or sex you provide in Google Forms. Typed questions stay on your device."
   : "Preview mode. Download your session at the end to save a copy.";
 const stress = ["stress", "How stressed do you feel right now?", 0, 10, "No stress", "Extreme stress"];
 const followup = [
@@ -612,9 +612,11 @@ function queueRecord(stage, fields) {
 }
 $("baseline").onsubmit = event => {
   event.preventDefault();
-  run.pre = readRatings(event.currentTarget);
+  const fields = new FormData(event.currentTarget);
+  run.pre = { stress: Number(fields.get("stress")) };
+  run.demographics = { age: fields.get("age") ? Number(fields.get("age")) : null, sex: fields.get("sex") || null };
   assign();
-  queueRecord("before", { ratings: run.pre });
+  queueRecord("before", { ratings: run.pre, demographics: run.demographics });
   prepareRound(false);
 };
 $("checkpoint").onsubmit = event => {

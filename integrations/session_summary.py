@@ -77,6 +77,10 @@ def summarize(rows):
         assignment = next((e for e in task+solo if e["type"]=="assignment"), {})
         checks = next((e for e in task if e["type"]=="perception"), {})
         result = {"session": session, "complete": len(stages)==5}
+        before = stages.get("before", {})
+        age = (before.get("Age (years)") or "").strip()
+        result["age_years"] = int(age) if age else None
+        result["sex"] = before.get("Sex") or None
         for key in ("version","protocol","voice","style","initiative"):
             result[key] = assignment.get(key)
         # Early exits can leave only questionnaire rows. Prefer task logs when available.

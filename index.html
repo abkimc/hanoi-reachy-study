@@ -3,8 +3,8 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>Tower of Hanoi · Reachy Lab</title>
- <link rel="stylesheet" href="study.css?v=class4">
- <script src="config.js?v=class4" defer></script><script src="lines.js?v=class4" defer></script><script src="study.js?v=measurements-2" defer></script>
+ <link rel="stylesheet" href="study.css?v=survey-3">
+ <script src="config.js?v=class4" defer></script><script src="lines.js?v=class4" defer></script><script src="study.js?v=survey-3" defer></script>
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5046cf"/><path d="M13 8v9m14-9v9" stroke="white" stroke-width="2" stroke-linecap="round"/><rect x="6" y="14" width="28" height="17" rx="7" fill="white"/><path stroke="#23214b" stroke-width="2" d="M15 22h11"/><circle cx="14" cy="22" r="5" fill="#23214b"/><circle cx="26" cy="22" r="4" fill="#23214b"/></svg>Reachy <span>Lab</span></div><span id="participant"></span></header>
@@ -19,6 +19,15 @@
    <div class="minimum"><strong>Fewest moves</strong><div><span>3 rings <b>7</b></span><span>4 rings <b>15</b></span><span>5 rings <b>31</b></span></div>Each extra ring doubles the minimum and adds one.</div>
   </details>
   <form id="baseline"><h2>Before you begin</h2><div id="preRatings"></div>
+  <fieldset class="demographics">
+   <legend>About you <span>(optional)</span></legend>
+   <div>
+    <label>Age in years<input id="age" name="age" type="number" min="1" max="125" step="1" inputmode="numeric" autocomplete="off"></label>
+    <label>Sex<select id="sex" name="sex" autocomplete="off">
+     <option value="">Select an option</option><option>Female</option><option>Male</option><option>Intersex</option><option>Prefer not to say</option>
+    </select></label>
+   </div>
+  </fieldset>
   <p id="privacy"></p>
   <label class="consent"><input type="checkbox" required> <span>I agree to take part. I can stop at any time. Earlier responses may already be saved.</span></label>
   <p>Reachy will explain the rules with sound and captions before you play alone. The timer waits for you.</p>
