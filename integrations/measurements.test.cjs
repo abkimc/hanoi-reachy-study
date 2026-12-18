@@ -82,3 +82,24 @@ assert.equal(t["Hints followed"],"1");
 assert.equal(t["Offers (ms)"],"15005");
 assert.match(t[api.fields.clueLog],/25010 .* automatic .* yes .* 900; .*typed .*replaced.*button .*no move/);
 console.log("Dry run, overlapping saves, retries, assignment, hint outcomes and survey ratings passed.");
+
+const before = {...base,stage:"before",ratings:{stress:0}};
+for (const sex of ["Female","Male","Intersex","Prefer not to say"]) {
+  const demo = api.metrics_({...before,demographics:{age:24,sex}});
+  assert.equal(demo.age,24);
+  assert.equal(demo.sex,sex);
+}
+for (const age of [0,126,21.5,"24",NaN]) {
+  assert.throws(()=>api.recordStudyResponse({...before,demographics:{age}}),/Invalid age/);
+}
+assert.throws(()=>api.recordStudyResponse({...before,demographics:{sex:"invalid"}}),/Invalid sex/);
+assert.equal(api.metrics_({...before,demographics:{age:null,sex:""}}).age,undefined);
+assert.equal(api.metrics_({...post,demographics:{age:35,sex:"Male"}}).sex,undefined);
+api.recordStudyResponse({...before,demographics:{age:24,sex:"Female"}});
+assert.equal(rows[2].row["Age (years)"],"24");
+assert.equal(rows[2].row["Sex"],"Female");
+assert.equal(rows[2].row["Current stress"],"0");
+api.recordStudyResponse({...before,id:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"});
+assert.equal(rows[3].row["Age (years)"],undefined);
+assert.equal(rows[3].row["Sex"],undefined);
+console.log("Optional age and sex, validation, skipped fields and legacy submissions passed.");

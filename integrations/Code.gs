@@ -1,4 +1,5 @@
 const METRICS = {
+  age: "Age (years)", sex: "Sex",
   roundName: "Round", played: "Audio starts", finished: "Audio completions", failed: "Audio failures",
   interrupted: "Audio interruptions", muted: "Muted prompts", sound: "Sound at start",
   started: "Start UTC", ended: "End UTC", offerTimes: "Offers (ms)",
@@ -13,6 +14,18 @@ const METRICS = {
 
 function metrics_(data) {
   const a = {};
+  // Collect once at consent. Older clients and skipped questions leave the cells blank.
+  if (data.stage === "before" && data.demographics) {
+    const {age, sex} = data.demographics;
+    if (age != null && age !== "") {
+      if (!Number.isInteger(age) || age < 1 || age > 125) throw new Error("Invalid age");
+      a.age = age;
+    }
+    if (sex != null && sex !== "") {
+      if (!["Female", "Male", "Intersex", "Prefer not to say"].includes(sex)) throw new Error("Invalid sex");
+      a.sex = sex;
+    }
+  }
   const es = data.events || [];
   const count = type => es.filter(e => e.type === type).length;
   const check = data.checks || es.find(e => e.type === "perception");
