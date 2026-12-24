@@ -12,10 +12,12 @@ section,.key{border:1px solid #dfe6f2;border-radius:16px;padding:22px;background
 .bar{display:grid;grid-template-columns:118px minmax(80px,1fr) 68px 165px;align-items:center;gap:10px;margin:8px 0;font-size:14px}.track{background:#edf2f9;border-radius:4px;height:19px;overflow:hidden}.track i{display:block;height:100%;border-radius:4px}.bar bdi{font-size:14px}.legend{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:5px}li{margin:5px 0} [hidden]{display:none!important}
 @media(max-width:650px){section,header{padding:16px}.bar{grid-template-columns:95px 1fr 57px;gap:5px}.bar span{grid-column:1/-1;font-size:12px}.cards{grid-template-columns:1fr 1fr}th,td{padding:8px;font-size:14px}}
 @media print{nav,.file,details:not([open]){display:none}main{width:100%;margin:0}body{background:white;font-size:13px}header{padding:12px}section{padding:12px}.wrap{overflow:visible}th,td{padding:5px;font-size:12px}*{print-color-adjust:exact}}
+.waveHeading{background:#233b68;color:white;border-radius:12px;padding:14px 18px;margin-top:22px;font-size:19px;break-after:avoid}#liveSync{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0 0;color:#215d5b;font-size:14px}
 </style>
 <main>
 <header><div><small>REACHY MINI &nbsp; / &nbsp; HANOI</small><h1>עזרה וקרבה בזמן פתרון החידה</h1><p>טענו קובץ CSV של גיליון התגובות. הניתוח מתבצע במכשיר בלבד. בחירת קובץ חדש מחליפה את התצוגה הנוכחית.</p></div><label class="file">בחירת קובץ תגובות<input id="file" type="file" accept=".csv,text/csv"></label></header>
 <nav id="filters" hidden>
+<label>סבב גיוס<select id="wave"><option value="">שני הסבבים בנפרד</option><option value="1">סבב ראשון</option><option value="2">סבב שני</option><option value="?">שעה לא ידועה</option></select></label>
 <label>מתאריך<input id="from" type="date"></label><label>עד תאריך<input id="to" type="date"></label>
 <label>גרסת הניסוי<select id="version"><option value="">כל הגרסאות</option><option value="4">פיילוט · 4 טבעות</option><option value="5">המשך · 5 טבעות</option></select></label>
 <label>דירוגי סיום<select id="focus"><option value="">כל המשיבים</option><option value="clue">רק מי שקיבלו רמז</option></select></label>
@@ -56,6 +58,19 @@ function csv(text){
  for(const k of ["Record ID","Participant code","Study stage","Round","Hints shown","Voice","Initiative"])if(!keys.includes(k))throw Error("חסרה עמודה "+k);
  return rows.map(row=>Object.fromEntries(keys.map((k,i)=>[i?k:"date",row[i]||""])));
 }
+// Google Sheets dates use the study's local wall clock in Asia/Jerusalem.
+const boundary="2026-12-24 21:01:56";
+function localStamp(raw,day){
+ const t=String(raw).match(/[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+ if(!t)return day;
+ const hour=t[4]?Number(t[1])%12+(t[4].toUpperCase()==="PM"?12:0):Number(t[1]);
+ return day+" "+String(hour).padStart(2,"0")+":"+t[2]+":"+(t[3]||"00");
+}
+function waveOf(stamp){
+ if(!stamp)return "?";
+ if(stamp.length===10&&stamp===boundary.slice(0,10))return "?";
+ return stamp>boundary?"2":"1";
+}
 const stages=["before","solo","between","assisted","after"];
 const num=x=>x==null||x===""||!Number.isFinite(+x)?null:+x;
 const nums=a=>a.filter(Number.isFinite);
@@ -78,7 +93,7 @@ function prepare(rows){
   if(!runs.has(id))runs.set(id,{});
   const s=runs.get(id);
   if(s[stage]){duplicated.push(i+2);continue}
-  s[stage]={...r,date,ver:num(r["Study version"])||tag.version};
+  s[stage]={...r,date,stamp:localStamp(r.date,date),ver:num(r["Study version"])||tag.version};
  }
  const sessions=[];
  for(const s of runs.values()){
@@ -86,7 +101,8 @@ function prepare(rows){
    const same=k=>{const values=[...new Set(all.map(r=>r[k]).filter(Boolean))];return values.length===1?values[0]:"?"};
    const code=same("Participant code");
    const v=all.find(r=>r.ver)?.ver||num(a?.["Disk count"]);
-   const o={day:b.date||all.map(r=>r.date).sort()[0],code,version:v,stage:Object.keys(s),voice:same("Voice"),style:same("Help style"),mode:same("Initiative"),age:num(b["Age (years)"]),sex:b.Sex||"—",perceived:z["Perceived voice"]||null};
+   const stamp=b.stamp||all.map(r=>r.stamp).sort()[0];
+   const o={day:stamp.slice(0,10),wave:waveOf(stamp),code,version:v,stage:Object.keys(s),voice:same("Voice"),style:same("Help style"),mode:same("Initiative"),age:num(b["Age (years)"]),sex:b.Sex||"—",perceived:z["Perceived voice"]||null};
    for(const k of ["before","between","after"])o[k]=num(s[k]?.["Current stress"]);
    for(const [round,r] of [["solo",p],["assisted",a]]){
      const ms=num(r?.["Puzzle duration (ms)"]);
@@ -100,7 +116,7 @@ function prepare(rows){
    o.kind=!a||o.shown===null||o.request===null?"unknown":o.request>0?(o.auto||o.accepted?"mixed":"request"):o.auto>0?(o.accepted?"mixed":"auto"):o.accepted>0?"accepted":o.shown>0?"other":o.offers>0?"offer":o.offers===0?"none":"unknown";
    sessions.push(o);
  }
- if(!sessions.length)throw Error("לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.");
+ if(rows.length&&!sessions.length)throw Error("לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.");
  return {sessions,skipped,bonuses,duplicated,total:rows.length};
 }
 const vals=(rows,k)=>nums(rows.map(o=>o[k]));
@@ -210,20 +226,28 @@ let data;
 function draw(){
  const from=$("from").value,to=$("to").value,v=$("version").value,only=$("focus").value;
  const inRange=d=>(!from||d>=from)&&(!to||d<=to);
- const rows=data.sessions.filter(x=>inRange(x.day)&&(!v||String(x.version)===v));
- const versions=[...new Set(rows.map(r=>r.version))].sort();
+ const wave=$("wave").value;
+ const rows=data.sessions.filter(x=>(!wave||x.wave===wave)&&inRange(x.day)&&(!v||String(x.version)===v));
+
  const bonuses=data.bonuses.filter(inRange).length;
- let h='<p class="muted">'+bdi(from||'…')+' עד '+bdi(to||'…')+' · בקובץ '+data.total+' רשומות. בבחירה '+rows.reduce((s,o)=>s+o.stage.length,0)+' רשומות עיקריות ב־'+rows.length+' מפגשים. סבבי בונוס בטווח התאריכים שהופרדו מהניתוח · '+bonuses+'.</p>';
- h+='<p class="muted">הסינון לפי תאריך הפתיחה בגיליון, או לפי הרשומה הראשונה אם הפתיחה חסרה. כל מפגש מזוהה לפי מזהה הריצה. קוד משתתף חוזר אינו מאחד מפגשים.</p>';
+ let h='<p class="muted">'+bdi(from||'…')+' עד '+bdi(to||'…')+' · במקור '+data.total+' רשומות. בבחירה '+rows.reduce((s,o)=>s+o.stage.length,0)+' רשומות עיקריות ב־'+rows.length+' מפגשים. סבבי בונוס בטווח התאריכים, מחוץ לניתוח · '+bonuses+'.</p>';
+ h+='<p class="muted">סבב שני כולל מפגשים שהתחילו אחרי <bdi dir="ltr">24/12/2026 21:01:56</bdi> לפי שעון ישראל. השיוך לפי חותמת הזמן בשאלון הפתיחה, ובהיעדרו לפי הרשומה המוקדמת ביותר במפגש.</p>';
  if(data.skipped.length||data.duplicated.length)h+='<div class="alert">שורות לא תקינות · '+(data.skipped.join(", ")||"—")+' · שורות שלב כפולות שהושמטו אחרי ההופעה הראשונה · '+(data.duplicated.join(", ")||"—")+'</div>';
- if(!rows.length)h+='<section>אין מפגשים בבחירה זו.</section>';
- if(versions.length>1)h+='<div class="banner">לכל גרסה ניתוח נפרד. הקושי, הפנייה של ריצ׳י ותנאי מילוי השאלון השתנו בין הגרסאות.</div>';
- for(const ver of versions)h+=cohort(rows.filter(r=>r.version===ver),ver,only);
+ for(const id of (typeof google!=="undefined"&&google.script?["2","1","?"]:["1","2","?"])){
+   if(wave&&wave!==id)continue;
+   const group=rows.filter(r=>r.wave===id);
+   if(!group.length&&id==="?"&&!wave)continue;
+   const title={"1":"סבב ראשון","2":"סבב שני","?":"לא ניתן לקבוע סבב"}[id];
+   h+='<h2 class="waveHeading">'+title+' &nbsp; · &nbsp; '+group.length+' מפגשים &nbsp; · &nbsp; '+count(group,"after")+' שאלוני סיום</h2>';
+   if(!group.length)h+='<section>אין עדיין מפגשים בבחירה זו.</section>';
+   for(const ver of [...new Set(group.map(r=>r.version))].sort())h+=cohort(group.filter(r=>r.version===ver),ver,only);
+ }
  $("view").innerHTML=h;
 }
 function reset(){
  const days=data.sessions.map(r=>r.day).sort();
- $("from").value=days[0];$("to").value=days.at(-1);
+ $("from").value=days[0]||"";$("to").value=days.at(-1)||"";
+ $("wave").value="";
  $("version").value=$("focus").value="";draw();
 }
 function loadData(d){

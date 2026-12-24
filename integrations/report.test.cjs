@@ -26,3 +26,17 @@ assert.equal(a.sessions[2].kind,"unknown");
 assert(!cohort(a.sessions.slice(1),5,true).includes("NaN"));
 assert.throws(()=>csv("not a study"));
 console.log("Version split, duplicate handling, missing data, zero stress and bonus exclusion passed.");
+
+const cutoff=prepare([
+  row("first","before",{date:"24/12/2026 21:01:56","Study version":"5"}),
+  row("second","before",{date:"2026-12-24 21:01:57","Study version":"5"}),
+  row("first","after",{date:"25/12/2026 00:15:00"}),
+  row("third","assisted",{date:"24/12/2026 9:02:10 PM"}),
+  row("fourth","before",{date:"24/12/2026"})
+]);
+assert.equal(cutoff.sessions[0].wave,"1");
+assert.equal(cutoff.sessions[0].stage.length,2);
+assert.equal(cutoff.sessions[1].wave,"2");
+assert.equal(cutoff.sessions[2].wave,"2");
+assert.equal(cutoff.sessions[3].wave,"?");
+console.log("Cutoff second, overnight completion, missing baseline and date-only handling passed.");

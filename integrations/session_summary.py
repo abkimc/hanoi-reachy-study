@@ -4,6 +4,7 @@ import gzip
 import csv
 import json
 import sys
+from datetime import datetime
 from collections import defaultdict
 from statistics import mean, median
 
@@ -49,6 +50,22 @@ def hints(rows):
             }
 
 
+def recruitment_wave(stages):
+    # Sheet-local Israel time, grouped by the opening response, including overnight sessions.
+    def timestamp(row):
+        raw = next(iter(row.values()), "")
+        for fmt in ("%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M",
+                    "%d/%m/%Y %I:%M:%S %p", "%m/%d/%Y %I:%M:%S %p"):
+            try:
+                return datetime.strptime(raw, fmt)
+            except (ValueError, TypeError):
+                pass
+    stamp = timestamp(stages.get("before", {})) or min(filter(None, map(timestamp, stages.values())), default=None)
+    if not stamp:
+        return None
+    return 2 if stamp > datetime(2026, 12, 24, 21, 1, 56) else 1
+
+
 def summarize(rows):
     sessions = defaultdict(dict)
     for row in rows:
@@ -76,7 +93,7 @@ def summarize(rows):
         solo, task = events("solo"), events("assisted")
         assignment = next((e for e in task+solo if e["type"]=="assignment"), {})
         checks = next((e for e in task if e["type"]=="perception"), {})
-        result = {"session": session, "complete": len(stages)==5}
+        result = {"session": session, "complete": len(stages)==5, "recruitment_wave": recruitment_wave(stages)}
         before = stages.get("before", {})
         age = (before.get("Age (years)") or "").strip()
         result["age_years"] = int(age) if age else None
