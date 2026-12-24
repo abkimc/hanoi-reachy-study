@@ -83,6 +83,10 @@ def summarize(rows):
         result["sex"] = before.get("Sex") or None
         for key in ("version","protocol","voice","style","initiative"):
             result[key] = assignment.get(key)
+        result["version"] = result["version"] or next((int(row["Study version"]) for row in stages.values() if row.get("Study version")), None)
+        result["assisted_disks"] = stages.get("assisted", {}).get("Disk count")
+        result["help_interaction"] = stages.get("assisted", {}).get("Help interaction") or stages.get("after", {}).get("Help interaction")
+        result["encouragements"] = stages.get("assisted", {}).get("Encouragements")
         # Early exits can leave only questionnaire rows. Prefer task logs when available.
         for name, column in (("voice","Voice"), ("style","Help style"), ("initiative","Initiative")):
             values = {(row.get(column) or "").strip().lower() for row in stages.values()}
@@ -119,10 +123,10 @@ def summarize(rows):
         bonus = bonuses.get(session, {})
         result["bonus_outcome"] = bonus.get("Puzzle outcome")
         result["bonus_ms"] = bonus.get("Puzzle duration (ms)")
-        result["progress_moves"] = sum(e.get("progress") is True for e in task) if assignment.get("version")==4 and task else None
+        result["progress_moves"] = sum(e.get("progress") is True for e in task) if assignment.get("version") in (4,5) and task else None
         for source in ("automatic", "offer", "button", "typed"):
             observed = [e for e in task if e["type"]=="hint_outcome" and e.get("input")==source]
-            available = task and assignment.get("version")==4
+            available = task and assignment.get("version") in (4,5)
             result[source+"_shown"] = sum(e["type"]=="hint_shown" and e.get("input")==source for e in task) if available else None
             result[source+"_scorable"] = len(observed) if available else None
             result[source+"_followed"] = sum(e["followed"] for e in observed) if available else None

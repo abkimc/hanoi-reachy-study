@@ -3,15 +3,15 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>Tower of Hanoi · Reachy Lab</title>
- <link rel="stylesheet" href="study.css?v=survey-3">
- <script src="config.js?v=class4" defer></script><script src="lines.js?v=class4" defer></script><script src="study.js?v=survey-3" defer></script>
+ <link rel="stylesheet" href="study.css?v=followup5">
+ <script src="config.js?v=followup5" defer></script><script src="lines.js?v=followup5" defer></script><script src="study.js?v=followup5" defer></script>
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5046cf"/><path d="M13 8v9m14-9v9" stroke="white" stroke-width="2" stroke-linecap="round"/><rect x="6" y="14" width="28" height="17" rx="7" fill="white"/><path stroke="#23214b" stroke-width="2" d="M15 22h11"/><circle cx="14" cy="22" r="5" fill="#23214b"/><circle cx="26" cy="22" r="4" fill="#23214b"/></svg>Reachy <span>Lab</span></div><span id="participant"></span></header>
 <main>
  <ol id="progress"><li>Welcome</li><li>Solo</li><li>With Reachy</li><li>Reflection</li></ol>
  <section id="before">
-  <div class="intro"><div><div class="eyebrow">Two rounds · 5 minutes of play</div><h1>Tower of Hanoi</h1><p>Try three rings on your own in 2 minutes, then four with Reachy in 3 minutes. After the survey, you can try five rings in 5 minutes.</p></div><img src="media/tower.svg" alt="Reachy Mini beside the three-peg puzzle"></div>
+  <div class="intro"><div><div class="eyebrow">Two rounds · 5 minutes of play</div><h1>Tower of Hanoi</h1><p>Try three rings on your own in 2 minutes, then five with Reachy in 3 minutes.</p></div><img src="media/tower.svg" alt="Reachy Mini beside the three-peg puzzle"></div>
   <div class="onboard"><details class="rules" open><summary>How to play</summary>
    <p>Move the whole stack from <b>Peg 1</b> to <b>Peg 3</b>. Use Peg 2 for temporary moves.</p>
    <ol><li>Move one ring at a time. Only the top ring can move.</li><li>Never put a larger ring on a smaller one.</li></ol>
@@ -49,17 +49,16 @@
    </div>
   </aside></div>
  </section>
- <section id="between" hidden><div class="eyebrow">Halfway there</div><h1>Round 1 complete</h1><p id="soloOutcome"></p><form id="checkpoint"><div id="midRatings"></div><p>Next, try four rings in three minutes. You can ask Reachy for help during this round.</p><button class="primary">Continue to round 2 <span aria-hidden="true">→</span></button></form></section>
+ <section id="between" hidden><div class="eyebrow">Halfway there</div><h1>Round 1 complete</h1><p id="soloOutcome"></p><form id="checkpoint"><div id="midRatings"></div><p>Next, try five rings in three minutes. Reachy will join you before the timer starts.</p><button class="primary">Continue to round 2 <span aria-hidden="true">→</span></button></form></section>
  <section id="after" hidden><div class="closing"><div><div class="eyebrow">Round 2 complete</div><h1>How did it feel?</h1><p id="outcome"></p></div><video id="closing" muted playsinline poster="media/reachy.jpg?v=3" aria-label="Reachy closing reaction"></video></div>
-  <form id="followup"><div id="postRatings"></div>
-  <h2>About the guidance</h2>
+  <form id="followup"><p id="surveyNote" hidden></p><div id="postRatings"></div>
+  <h2 id="guidanceTitle">About the guidance</h2>
   <div id="checks"></div>
+  <h2>About the voice</h2>
   <label class="select-label" for="perceived">How did Reachy’s voice sound to you?</label>
   <select id="perceived" required><option value="">Choose one</option><option value="feminine">Feminine</option><option value="masculine">Masculine</option><option value="neither">Neither or both</option><option value="uncertain">Unsure</option><option value="unheard">I didn’t hear the voice</option></select>
   <button class="primary">Save and finish</button></form>
-  <p id="saveStatus" role="status"></p><div id="challenge" hidden><h2>Want to try five rings?</h2><p>Your survey is complete. This extra 5-minute round with Reachy is optional. We record it separately.</p>
-  <button id="bonusStart" class="primary">Try five rings</button> <button id="leave">Finish here</button></div>
-  <button id="bonusRetry" hidden>Retry challenge save</button>
+  <p id="saveStatus" role="status"></p>
   <button id="download" hidden>Download session record</button>
  </section>
 </main><footer>Reachy Mini study · Recorded animation and speech · No camera or microphone needed</footer>
