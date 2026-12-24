@@ -103,3 +103,21 @@ api.recordStudyResponse({...before,id:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"});
 assert.equal(rows[3].row["Age (years)"],undefined);
 assert.equal(rows[3].row["Sex"],undefined);
 console.log("Optional age and sex, validation, skipped fields and legacy submissions passed.");
+
+for (const [i, exposure] of ["none","contact","clue"].entries()) {
+  const v5 = {...post, id: id.slice(0,-1)+i, assignment:{...assignment,version:5}, exposure,
+    ratings: exposure==="clue" ? post.ratings : {stress:0,reuse:5,warmth:6},
+    checks:{perceived:"unheard",natural:5,direction:4,initiative:6}};
+  api.recordStudyResponse(v5);
+  const row = rows.at(-1).row;
+  assert.equal(row["Study version"],"5");
+  assert.equal(row["Help interaction"],exposure);
+  assert.equal(row["Voice naturalness"],undefined);
+  assert.equal(row["Perceived initiative"],i ? "6" : undefined);
+  assert.equal(row["Perceived help style"],i===2 ? "4" : undefined);
+  assert.equal(row["Rapport mean"],i===2 ? "4" : undefined);
+  assert.equal(row["Felt connected"],i===2 ? "6" : undefined);
+  assert.throws(()=>api.recordStudyResponse({...v5,exposure:"clue",ratings:{stress:1,reuse:5,warmth:4}}));
+  assert.throws(()=>api.recordStudyResponse({...v5,exposure:null}));
+}
+console.log("V5 exposure-specific form routing and missing ratings passed.");

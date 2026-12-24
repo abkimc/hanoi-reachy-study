@@ -1,4 +1,5 @@
 const METRICS = {
+  studyVersion: "Study version", exposure: "Help interaction", cheers: "Encouragements",
   age: "Age (years)", sex: "Sex",
   roundName: "Round", played: "Audio starts", finished: "Audio completions", failed: "Audio failures",
   interrupted: "Audio interruptions", muted: "Muted prompts", sound: "Sound at start",
@@ -12,8 +13,23 @@ const METRICS = {
   lead: "Perceived initiative", rapport: "Rapport mean"
 };
 
+const RAPPORT = ["understood","comfortable","coordinated","connected"];
+function exposure_(data) {
+  if (data.assignment?.version !== 5) return null;
+  if (data.stage === "assisted") {
+    const has = type => data.events.some(e => e.type === type);
+    return has("hint_shown") ? "clue" : has("help_offered") || has("help_requested") ? "contact" : "none";
+  }
+  if (data.stage !== "after") return null;
+  if (!["none","contact","clue"].includes(data.exposure)) throw new Error("Missing help interaction");
+  return data.exposure;
+}
+
 function metrics_(data) {
   const a = {};
+  const exposure = exposure_(data);
+  if (Number.isInteger(data.assignment?.version)) a.studyVersion = data.assignment.version;
+  if (exposure) a.exposure = exposure;
   // Collect once at consent. Older clients and skipped questions leave the cells blank.
   if (data.stage === "before" && data.demographics) {
     const {age, sex} = data.demographics;
@@ -32,11 +48,13 @@ function metrics_(data) {
   if (check) {
     if (["masculine","feminine","neither","uncertain","unheard"].includes(check.perceived)) a.perceived = check.perceived;
     for (const k of ["natural","direction","initiative"]) {
+      if (exposure && ((k === "direction" && exposure !== "clue") || (k === "initiative" && exposure === "none") ||
+          (k === "natural" && check.perceived === "unheard"))) continue;
       if (Number.isInteger(check[k]) && check[k] >= 1 && check[k] <= 7) a[k === "initiative" ? "lead" : k] = check[k];
     }
   }
-  if (data.stage === "after") {
-    a.rapport = ["understood","comfortable","coordinated","connected"].reduce((n,k) => n + data.ratings[k], 0) / 4;
+  if (data.stage === "after" && (!exposure || exposure === "clue") && RAPPORT.every(k => Number.isInteger(data.ratings[k]))) {
+    a.rapport = RAPPORT.reduce((n,k) => n + data.ratings[k], 0) / RAPPORT.length;
   }
   if (!es.length) return a;
   const round = es.find(e => e.type === "assignment")?.round;
@@ -55,6 +73,7 @@ function metrics_(data) {
   a.errors = count("illegal_move");
   a.progress = es.filter(e => e.type === "move" && e.progress).length;
   if (data.stage !== "assisted") return a;
+  if (exposure) a.cheers = count("encouragement");
   a.requests = count("help_requested");
   const first = es.find(e => e.type === "help_requested");
   if (first && Number.isInteger(first.ms)) a.first = first.ms;
@@ -147,7 +166,23 @@ function recordStudyResponse(data, validateOnly = false) {
   }
   const isPuzzle = ["solo", "assisted"].includes(data.stage);
   const isAfter = data.stage === "after";
-  const ratings = isAfter ? ["stress", "understood", "comfortable", "coordinated", "connected", "reuse", "warmth", "competence"] : isPuzzle ? [] : ["stress"];
+  const exposure = isAfter ? exposure_(data) : null;
+  const ratings = isPuzzle ? [] : ["stress"];
+  if (isAfter) {
+    ratings.push("reuse","warmth");
+    if (!exposure || exposure === "clue") ratings.push(...RAPPORT,"competence");
+    if (exposure) {
+      const checks = data.checks || {};
+      if (!["masculine","feminine","neither","uncertain","unheard"].includes(checks.perceived)) throw new Error("Invalid voice check");
+      const required = [];
+      if (checks.perceived !== "unheard") required.push("natural");
+      if (exposure !== "none") required.push("initiative");
+      if (exposure === "clue") required.push("direction");
+      for (const k of required) {
+        if (!Number.isInteger(checks[k]) || checks[k] < 1 || checks[k] > 7) throw new Error("Missing survey check");
+      }
+    }
+  }
   for (const rating of ratings) {
     const value = data.ratings?.[rating];
     if (!Number.isInteger(value) || value < (rating === "stress" ? 0 : 1) || value > (rating === "stress" ? 10 : 7)) {
