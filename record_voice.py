@@ -18,6 +18,7 @@ lines = {
     "goal": "Stack all the rings on peg 3 to finish.",
     "top": "Only the top ring on each peg can move.",
     "hello": "Hi, I’m Reachy! I’m glad you’re here. Let’s get you started.",
+    "bonus": "Ready for six rings? Let’s give it a try. I’m here if you need a hint.",
     "rejoin": "Welcome back! We’ve got five rings this time. I’m here if you’d like a hint.",
     "team-one": "Nice move! We’ve got this.",
     "team-two": "We’re getting there together.",
@@ -38,7 +39,7 @@ lines = {
     "warm-dismiss": "Of course. I’m here if you need me.",
     "firm-dismiss": "Hint dismissed.",
 }
-for disk, color in enumerate(("orange", "coral", "teal", "purple", "yellow")):
+for disk, color in enumerate(("orange", "coral", "teal", "purple", "yellow", "blue")):
     for source in range(1, 4):
         for target in range(1, 4):
             if source == target:

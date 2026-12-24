@@ -4,6 +4,7 @@ window.STUDY_CONFIG = {
   protocol: "voice-initiative", // voice-initiative, voice-style, warmth, initiative, style, or voice
   soloDisks: 3,
   assistedDisks: 5,
+  bonusDisks: 6, bonusSeconds: 300,
   soloSeconds: 120, assistedSeconds: 180,
   offerMs: 15000, clueMs: 25000,
   pegs: 3

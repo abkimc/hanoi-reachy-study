@@ -76,6 +76,7 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  await shot('post-'+scenario);
  assert.equal(await p.locator('#postRatings fieldset:visible').count(),clue?8:3);
  for(const f of await p.locator('#followup fieldset:visible').all())await f.locator('label').first().click();
+ assert(await p.isHidden('#challenge'));
  await click('#followup button');
  await p.getByText('Session saved to Google Forms.',{exact:false}).waitFor();
  assert.equal(records.length,5);
@@ -92,6 +93,47 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  assert.equal(ratings.rapport,clue?1:undefined);
  assert.equal(ratings.lead,scenario==='none'?undefined:1);
  assert.equal(ratings.direction,clue?1:undefined);
+ await shot('bonusInvite');
+ if(['none','contact','button'].includes(scenario)){
+   await click('#bonusStart');
+   assert.equal(await p.locator('.disk').count(),6);
+   assert.equal(await p.locator('.peg:disabled').count(),3);
+   assert.equal(await p.innerText('#timer'),'5:00');
+   assert.match(await p.innerText('#reply'),/six rings/);
+   assert.match(await p.getAttribute('#coachVoice','src'),/bonus\.wav/);
+   await shot('bonusBoard');
+   await click('#start');
+   if(scenario==='none'){
+     const steps=[];
+     function solve(n,a,b,c){if(n){solve(n-1,a,c,b);steps.push([a,b]);solve(n-1,c,b,a)}}
+     solve(6,0,2,1);
+     for(const [i,[a,b]] of steps.entries()){
+       if(i===31){
+         await click('#hint');
+         assert.match(await p.innerText('#reply'),/blue ring from peg 1 to peg 3/);
+         await p.waitForFunction(()=>document.querySelector('audio').currentTime>0);
+       }
+       for(const peg of [a,b])await click('[data-peg="'+peg+'"]');
+     }
+     assert.match(await p.innerText('#outcome'),/63 moves/);
+   }else if(scenario==='contact')await p.clock.fastForward(300100);
+   else await click('#stop');
+   await p.getByText('Bonus saved.',{exact:false}).waitFor();
+   assert.equal(records.length,6);
+   const bonus=records.at(-1);
+   assert.equal(api.metrics_(bonus).roundName,'bonus');
+   assert.equal(bonus.outcome,({none:'solved',contact:'time_limit',button:'stopped'})[scenario]);
+   assert.equal(bonus.disks,6);
+   assert.notEqual(bonus.id,task.id);
+   assert.equal(bonus.events[0].parentId,task.id);
+   assert.equal(bonus.events.find(e=>e.type==='task_started').remaining,63);
+   assert.deepEqual(bonus.assignment,task.assignment);
+   assert(await p.isHidden('#followup'));
+ }else{
+   await click('#leave');
+   assert(await p.isHidden('#challenge'));
+   assert.equal(records.length,5);
+ }
  assert.equal(errors.length,0);
  fs.writeFileSync(dir+scenario+'.json',JSON.stringify(records));
  console.log(scenario,"PASS",width,m.exposure,m.cheers);await p.close();

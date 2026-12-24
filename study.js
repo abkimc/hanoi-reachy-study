@@ -126,7 +126,7 @@ const pegCount = config.pegs;
 const roundRules = document.querySelector("#before .rules").cloneNode(true);
 roundRules.open = false;
 document.querySelector(".board-panel").append(roundRules);
-let assisted = false, diskCount = config.soloDisks;
+let bonus = false, assisted = false, diskCount = config.soloDisks;
 let board = Array(diskCount).fill(0), selected = null, drag = null;
 let phase = "orientation", started, deadline, t, count = 0, replyId = 0;
 let advice, lastProgress, offered, given, roundSeconds;
@@ -137,8 +137,8 @@ function resetProgress() {
 }
 let clipTimer;
 const voicePlayer = $("coachVoice");
-const colors = ["#ff963b", "#fa6474", "#26bda8", "#8972fa", "#f9c945"];
-const colorNames = ["orange", "coral", "teal", "purple", "yellow"];
+const colors = ["#ff963b", "#fa6474", "#26bda8", "#8972fa", "#f9c945", "#3482e5"];
+const colorNames = ["orange", "coral", "teal", "purple", "yellow", "blue"];
 const time = () => started === undefined ? null : Math.round(performance.now() - started);
 let orientationStart;
 function log(type, details = {}) {
@@ -202,7 +202,7 @@ function draw() {
       const piece = document.createElement("span");
       piece.className = "disk";
       piece.dataset.disk = disk;
-      piece.style.width = 43 + disk * 12 + "%";
+      piece.style.width = (bonus ? 37 + disk * 11 : 43 + disk * 12) + "%";
       piece.style.setProperty("--ring", colors[disk]);
       piece.setAttribute("aria-hidden", "true");
       stack.append(piece);
@@ -366,8 +366,11 @@ $("start").onclick = () => {
 };
 function prepareRound(withReachy) {
   assisted = withReachy;
-  diskCount = assisted ? config.assistedDisks : config.soloDisks;
-  roundSeconds = assisted ? config.assistedSeconds : config.soloSeconds;
+  diskCount = bonus ? config.bonusDisks : assisted ? config.assistedDisks : config.soloDisks;
+  roundSeconds = bonus ? config.bonusSeconds : assisted ? config.assistedSeconds : config.soloSeconds;
+  $("puzzle").classList.toggle("bonus", bonus);
+  $("progress").hidden = bonus;
+  requestId = 0;
   cheers = 0;
   lastCheer = -Infinity;
   $("offer").hidden = $("hint").hidden = $("ask").hidden = true;
@@ -385,10 +388,10 @@ function prepareRound(withReachy) {
   $("puzzle").classList.remove("solo");
   $("board").style.setProperty("--pegs", pegCount);
   $("taskTitle").textContent = "Move the tower to Peg " + pegCount;
-  $("roundLabel").textContent = (assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
+  $("roundLabel").textContent = (bonus ? "Bonus · With Reachy" : assisted ? "Round 2 · With Reachy" : "Round 1 · Solo") + " · " + diskCount + " rings";
   $("moveNote").textContent = "Start the timer to unlock the rings.";
-  $("start").textContent = "Start round " + (assisted ? 2 : 1);
-  log("assignment", { ...run.assignment, round: assisted ? "assisted" : "solo",
+  $("start").textContent = bonus ? "Start bonus" : "Start round " + (assisted ? 2 : 1);
+  log("assignment", { ...run.assignment, round: bonus ? "bonus" : assisted ? "assisted" : "solo", parentId: bonus ? run.id : undefined,
     soundEnabled: $("sound").checked, orientationUtc: new Date().toISOString() });
   $("timer").textContent = Math.floor(roundSeconds / 60) + ":" + String(roundSeconds % 60).padStart(2, "0");
   $("timer").classList.remove("urgent");
@@ -398,7 +401,7 @@ function prepareRound(withReachy) {
   screen("puzzle");
   draw();
   if (assisted) {
-    say(["rejoin"], "hint");
+    say([bonus ? "bonus" : "rejoin"], "hint");
   } else {
     briefRules();
   }
@@ -413,12 +416,12 @@ function end(outcome) {
   if (drag) { drag.ghost?.remove(); drag = null; }
   const durationMs = time();
   log("task_ended", { ms: durationMs, outcome, endedUtc: new Date().toISOString() });
-  const round = assisted ? "assisted" : "solo";
+  const round = bonus ? "bonus" : assisted ? "assisted" : "solo";
   const record = { outcome, durationMs, pegs: pegCount, disks: diskCount, events: run.events };
   run[round] = record;
   run.events = [];
   // Save completed play even if the participant leaves during the final questionnaire.
-  queueRecord(round, record);
+  if (!bonus) queueRecord(round, record);
   if (assisted) {
     $("robot").pause();
     clearTimeout(clipTimer);
@@ -433,9 +436,17 @@ function end(outcome) {
     screen("between");
     return;
   }
-  routeSurvey(record.events);
-  $("outcome").textContent = result;
-  screen("after");
+  if (bonus) {
+    $("after").querySelector("h1").textContent = "Bonus complete";
+    $("after").querySelector(".eyebrow").textContent = "Six rings";
+    $("outcome").textContent = result + (outcome === "solved" ? "" : " Moves made: " + count + ".");
+    screen("after");
+    saveBonus();
+  } else {
+    routeSurvey(record.events);
+    $("outcome").textContent = result;
+    screen("after");
+  }
   const closing = $("closing");
   closing.src = outcome === "solved" ? "media/success.webm" : "media/finish.webm";
   closing.src += "?v=3";
@@ -654,8 +665,7 @@ $("followup").onsubmit = async event => {
   const record = { id: run.id, code: run.code, condition: run.condition, stage: "after", ratings: run.post, checks: run.checks, exposure: run.exposure };
   $("download").hidden = false;
   if (!config.formsEndpoint) {
-    $("followup").hidden = true;
-
+    showChallenge();
     $("saveStatus").textContent = "Preview complete. Download the session record below.";
     return;
   }
@@ -666,8 +676,7 @@ $("followup").onsubmit = async event => {
       if (!(await upload.pending)) throw new Error("Google Forms did not confirm the " + upload.record.stage + " record.");
     }
     await submitToForms(record);
-    $("followup").hidden = true;
-
+    showChallenge();
     $("saveStatus").textContent = "Session saved to Google Forms. Thank you.";
   } catch (error) {
     $("saveStatus").textContent = error.message + " Retry or download the record.";
@@ -675,6 +684,39 @@ $("followup").onsubmit = async event => {
     button.disabled = false;
   }
 };
+function showChallenge() {
+  $("followup").hidden = true;
+  $("after").querySelector("h1").textContent = "Thank you!";
+  $("after").querySelector(".eyebrow").textContent = "Study complete";
+  $("challenge").hidden = false;
+  screen("after");
+}
+$("leave").onclick = () => {
+  $("challenge").hidden = true;
+  $("outcome").textContent = "You’re all done. You can close this page.";
+  screen("after");
+};
+$("bonusStart").onclick = () => {
+  if (bonus || $("challenge").hidden) return;
+  $("challenge").hidden = true;
+  $("closing").pause();
+  bonus = true;
+  run.bonusId = uuid();
+  prepareRound(true);
+};
+async function saveBonus() {
+  $("bonusRetry").hidden = true;
+  if (!config.formsEndpoint) {
+    $("saveStatus").textContent = "Preview complete. Download your record below.";
+    return;
+  }
+  $("saveStatus").textContent = "Your survey is saved. Saving your bonus round…";
+  // The existing form accepts puzzle stage assisted. Round and a fresh ID isolate bonus rows.
+  const ok = await sendRecord({ id: run.bonusId, code: run.code, condition: run.condition, stage: "assisted", ...run.bonus });
+  $("saveStatus").textContent = ok ? "Bonus saved. You can close this page." : "Your survey is saved. Retry the bonus save or download your record.";
+  $("bonusRetry").hidden = ok;
+}
+$("bonusRetry").onclick = saveBonus;
 $("download").onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(run, null, 2)], { type: "application/json" }));
   const link = document.createElement("a");

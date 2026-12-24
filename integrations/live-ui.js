@@ -1,7 +1,7 @@
 // Only included in the private, spreadsheet-bound dialog.
 let busy = false, synced = "", lastData = "", activeCall = 0;
-function refreshStudy() {
-  if (busy || document.hidden) return;
+function refreshStudy(initial) {
+  if (busy || (!initial && document.hidden)) return;
   busy = true;
   const token = ++activeCall;
   $("refresh").disabled = true;
@@ -14,7 +14,7 @@ function refreshStudy() {
     if (activeCall !== token) return;
     activeCall++;
     finish();
-    $("sync").textContent = "העדכון נכשל. ניסיון נוסף בעוד 15 שניות." + (synced ? " הנתונים המוצגים נכונים ל־" + synced : "");
+    $("sync").textContent = "הרענון נכשל. לתוצאות חיות עברו ללשונית Reachy Live או פתחו מחדש את הלוח." + (synced ? " הנתונים המוצגים נכונים ל־" + synced : "");
     $("sync").style.color = "#99412d";
   }
   const timeout = setTimeout(failed,45000);
@@ -42,6 +42,7 @@ function refreshStudy() {
       finish();
     } catch(error) { failed(); }
   }
+  if (initial === true && snapshot) return received(snapshot);
   google.script.run.withFailureHandler(failed).withSuccessHandler(received).readReachyDashboard();
 }
 $("refresh").onclick = refreshStudy;
@@ -51,4 +52,4 @@ $("all").onclick = () => {
 };
 document.addEventListener("visibilitychange",refreshStudy);
 setInterval(refreshStudy,15000);
-refreshStudy();
+refreshStudy(true);

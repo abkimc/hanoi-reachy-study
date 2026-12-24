@@ -3,8 +3,8 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>Tower of Hanoi · Reachy Lab</title>
- <link rel="stylesheet" href="study.css?v=followup5">
- <script src="config.js?v=followup5" defer></script><script src="lines.js?v=followup5" defer></script><script src="study.js?v=followup5" defer></script>
+ <link rel="stylesheet" href="study.css?v=bonus6">
+ <script src="config.js?v=bonus6" defer></script><script src="lines.js?v=bonus6" defer></script><script src="study.js?v=bonus6" defer></script>
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5046cf"/><path d="M13 8v9m14-9v9" stroke="white" stroke-width="2" stroke-linecap="round"/><rect x="6" y="14" width="28" height="17" rx="7" fill="white"/><path stroke="#23214b" stroke-width="2" d="M15 22h11"/><circle cx="14" cy="22" r="5" fill="#23214b"/><circle cx="26" cy="22" r="4" fill="#23214b"/></svg>Reachy <span>Lab</span></div><span id="participant"></span></header>
@@ -59,6 +59,14 @@
   <select id="perceived" required><option value="">Choose one</option><option value="feminine">Feminine</option><option value="masculine">Masculine</option><option value="neither">Neither or both</option><option value="uncertain">Unsure</option><option value="unheard">I didn’t hear the voice</option></select>
   <button class="primary">Save and finish</button></form>
   <p id="saveStatus" role="status"></p>
+  <div id="challenge" hidden>
+   <div class="eyebrow">Optional bonus · With Reachy</div>
+   <h2>Up for six rings?</h2>
+   <p>You have five minutes to build the tower on Peg 3. The shortest solution takes 63 moves. You can ask Reachy for hints.</p>
+   <p>The study is complete. Bonus play is recorded separately. There’s no extra survey.</p>
+   <div><button id="bonusStart" class="primary">Try six rings</button><button id="leave">Finish here</button></div>
+  </div>
+  <button id="bonusRetry" hidden>Retry bonus save</button>
   <button id="download" hidden>Download session record</button>
  </section>
 </main><footer>Reachy Mini study · Recorded animation and speech · No camera or microphone needed</footer>

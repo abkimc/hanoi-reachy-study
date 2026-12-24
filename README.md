@@ -68,6 +68,16 @@ Regenerate with `record_voice.py` and `record_clips.py` using the sibling Reachy
 
 Run `node integrations/assignment.test.cjs` and `node integrations/measurements.test.cjs` for offline checks of the form mapping, scoring and retry handling.
 
+## Live results
+
+Open **Reachy Live** in the private response spreadsheet. Its formula references the entire response range and recalculates as rows change. The two blocks use the Google Forms timestamp of the first `before` row in Israel time, falling back to the earliest available row for that session. Wave 1 includes 24 December 2026 at 21:01:56. Later starts belong to wave 2. A missing time on the cutoff date is counted separately. Sessions keep their original wave even if they finish later. The two voice columns marked + and − show active and on-request collaborative help. Totals include all conditions and versions.
+
+Use **Reachy → Detailed dashboard** for charts, filters and comparisons within study version. It reads fresh results on open and tries to refresh every 15 seconds while visible. If Google blocks background requests, use Reachy Live or reopen the detailed view. The local export and public CSV viewer are offline snapshots.
+
+To install on another private response spreadsheet, add `integrations/ReachyDashboard.gs` to its bound Apps Script project, reload Sheets and choose **Reachy → Live results**. No public web deployment is needed. Keep this project separate from the intake receiver. Rebuild with `node integrations/build-live.cjs` after changing the report or live source, then run `node integrations/live.test.cjs`.
+
+After final questionnaire confirmation, players may finish or try six rings with the same Reachy for five minutes. The challenge uses a separate UUID, a parent ID in the assignment event and **Round = bonus**. The form receives a compatible assisted-stage record. The main questionnaire, wave totals and primary metrics exclude bonus rows.
+
 ## Repeat the analysis
 
 Open [analysis.html](analysis.html) locally or from Pages and choose the CSV downloaded from the linked response tab. It reads the selected file on this device. No participant data is bundled with the public page. Set the date range (day/month/year in the sheet, or ISO), study version, and whether questionnaire ratings require an observed clue. The latest-day button uses the latest session start in the file. Start dates keep sessions crossing midnight together. The chart uses round duration including timeouts and stops. The solved-only mean is also shown. Paired stress uses participants with both endpoint ratings. Pilot rapport includes everyone with all four answers by default. Use the clue filter for a comparable subset. Stage rows form sessions by UUID. Repeated stages retain the first occurrence with a warning. Reused codes are counted separately from sessions. Bonus rows are excluded. Four-condition tables include collaborative arms only. All comparisons are descriptive, sensitive to nonresponse and selection into help use.
