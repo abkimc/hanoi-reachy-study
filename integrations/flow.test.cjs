@@ -32,7 +32,7 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  assert.match(await p.innerText('#baseline button'),/Hear the rules/);
  await p.evaluate(voice=>{const c=Crypto.prototype.getRandomValues; Crypto.prototype.getRandomValues=function(a){if(a.length===1){a[0]=voice;return a}return c.call(this,a)}},arm);
 
- await capture('how4','.rules:visible');
+
 
  const age=[23,42,null,null][arm],sex=['Female',null,'Prefer not to say',null][arm];
  await p.fill('#age','22.5');assert(!(await p.locator('#age').evaluate(e=>e.validity.valid)));
