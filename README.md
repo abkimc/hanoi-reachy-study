@@ -1,6 +1,6 @@
 # Hanoi with Reachy
 
-A self-guided study for phones and desktops. Serve the repository root over HTTPS or localhost. All rounds use three pegs. Participants try three rings alone (2 minutes), report stress, then try five with Reachy (3 minutes). The final questionnaire ends the study. They can drag disks, tap two pegs, or use the keyboard. The goal is the last peg in each round. Participants can see the board before starting. Disk movement unlocks when the timer starts.
+A self-guided study for phones and desktops. Serve the repository root over HTTPS or localhost. All rounds use three pegs. Participants try three rings alone (2 minutes), report stress, then try five with Reachy (3 minutes). The final questionnaire ends the main study. A separately recorded six-ring challenge includes two optional follow-up questions. They can drag disks, tap two pegs, or use the keyboard. The goal is the last peg in each round. Participants can see the board before starting. Disk movement unlocks when the timer starts.
 
 ## Participant links
 
@@ -76,7 +76,13 @@ Use **Reachy → Detailed dashboard** for charts, filters and comparisons within
 
 To install on another private response spreadsheet, add `integrations/ReachyDashboard.gs` to its bound Apps Script project, reload Sheets and choose **Reachy → Live results**. No public web deployment is needed. Keep this project separate from the intake receiver. Rebuild with `node integrations/build-live.cjs` after changing the report or live source, then run `node integrations/live.test.cjs`.
 
-After final questionnaire confirmation, players may finish or try six rings with the same Reachy for five minutes. The challenge uses a separate UUID, a parent ID in the assignment event and **Round = bonus**. The form receives a compatible assisted-stage record. The main questionnaire, wave totals and primary metrics exclude bonus rows.
+After final questionnaire confirmation, players may finish or try six rings with the same Reachy for five minutes. The challenge uses a separate UUID, a parent ID in the assignment event and **Round = bonus**. The form receives a compatible assisted-stage record immediately after the round. A separate optional **bonus_feedback** response uses that same bonus UUID. The receiver accepts it only for a matching six-ring game and participant. Skipping leaves ratings blank. The main questionnaire, wave totals and primary metrics exclude both bonus rows.
+
+The two 1–7 questions ask about the usefulness of having Reachy available and the likelihood of choosing Reachy again. They also apply to players who never saw a clue. Compare ratings with logged requests, accepted offers, automatic hints and next legal moves. These are self-selected bonus players. Avoid treating the group as a random sample of the whole study.
+
+The live table has six-ring results in rows 37–50. Rows 37–38 count games, rows 39–46 count events, row 47 divides followed hints by scorable hints and rows 48–50 show questionnaire count and mean ratings. Row 51 counts all bonus games, including older five-ring bonus runs. When upgrading an existing project run setupMeasurements on the receiver first, update its existing deployment and then run upgradeBonusResults in the private bound script. A clean installation can use Live results directly.
+
+For manual QA, use [the full no-upload preview](https://abkimc.github.io/hanoi-reachy-study/?preview=full) and look for “Preview · no uploads”. Preview data stays in the page unless you explicitly download a copy. Run `node integrations/play.test.cjs` to verify solver decisions and preview interactions and `node integrations/flow.test.cjs` for fully intercepted intake tests. Neither writes scores to disk or Google.
 
 ## Repeat the analysis
 

@@ -1,6 +1,5 @@
 const { chromium }=require('playwright'), fs=require('fs'), assert=require('node:assert/strict');
-const dir=fs.mkdtempSync(require("os").tmpdir()+"/reachy5-")+"/";
-console.log(dir);
+// All test data stays in memory. No screenshots, scores or result files.
 const site="https://abkimc.github.io/hanoi-reachy-study/";
 (async()=>{
  const b=await chromium.launch({channel:'chrome'});
@@ -20,12 +19,14 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  }
  if(url.hostname==='script.google.com'){
  const form=new URLSearchParams(r.request().postData());
- records.push(JSON.parse(form.get('payload')));
- return r.fulfill({contentType:'text/html',body:'<script>parent.postMessage({nonce:"'+form.get('nonce')+'",ok:true},"https://abkimc.github.io")</script>'});
+ const rec=JSON.parse(form.get('payload'));
+ const fail=scenario==='button' && rec.stage==='bonus_feedback' && !records.some(x=>x.stage==='bonus_feedback');
+ records.push(rec);
+ return r.fulfill({contentType:'text/html',body:'<script>parent.postMessage({nonce:"'+form.get('nonce')+'",ok:'+(!fail)+'},"https://abkimc.github.io")</script>'});
  }
  return r.abort();
  });
- const shot=async name=>{await p.screenshot({path:dir+'recheck'+name+width+'.png',fullPage:true});assert(await p.evaluate(()=>document.body.scrollWidth<=window.innerWidth))};
+ const checkWidth=async name=>{assert(await p.evaluate(()=>document.body.scrollWidth<=window.innerWidth))};
  await p.clock.install();await p.goto(site+'class.html');
 
  assert.equal(p.url(),site);
@@ -37,14 +38,14 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  const age=[23,42,null,null][arm],sex=['Female',null,'Prefer not to say',null][arm];
  await p.fill('#age','22.5');assert(!(await p.locator('#age').evaluate(e=>e.validity.valid)));
  await p.fill('#age',age===null?'':String(age));if(sex)await p.selectOption('#sex',sex);
- await shot('demographics');
+ await checkWidth('demographics');
  const click=s=>p.locator(s).first().click();
  await click('#preRatings label');await click('#baseline input[type=checkbox]');await click('#baseline button');
  assert.equal(await p.locator('.disk').count(),3);
  assert.equal(await p.locator('.peg:disabled').count(),3);
  assert(await p.isVisible('#hearRules'));await p.waitForFunction(()=>!document.querySelector('audio').paused && document.querySelector('audio').currentTime > 0);
- await shot('orientation');assert.equal(await p.innerText('#timer'),'2:00');assert.match(await p.getAttribute('#coachVoice','src'),/hello/);
- if(scenario==='auto'){await p.waitForFunction(()=>document.getElementById('start').innerText==='Start round 1',null,{timeout:30000});assert.match(await p.innerText('#reply'),/doubles/);assert.equal(await p.innerText('#timer'),'2:00');}
+ await checkWidth('orientation');assert.equal(await p.innerText('#timer'),'2:00');assert.match(await p.getAttribute('#coachVoice','src'),/hello/);
+ if(scenario==='auto'){await p.waitForFunction(()=>document.getElementById('start').innerText==='Start round 1',null,{timeout:30000});assert.match(await p.innerText('#reply'),/seven moves.*thirty-one moves/);assert.equal(await p.innerText('#timer'),'2:00');}
  await click('#hearRules');await click('#sound');assert(await p.isVisible('.board-panel details p'));await click('#sound');await click('#start');
  assert.equal(await p.innerText('#timer'),'2:00');assert(await p.isHidden('#coachPanel'));assert(await p.evaluate(()=>document.querySelector('audio').paused && document.querySelector('#robot').paused)); for(const peg of [0,2,0,1,2,1,0,2,1,0,1,2,0,2])await click('[data-peg="'+peg+'"]');
 
@@ -52,7 +53,7 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  assert.equal(await p.locator('.disk').count(),5);
  assert.equal(await p.locator('.peg:disabled').count(),3);
  await p.waitForTimeout(450);
- await shot('join-'+scenario);
+ await checkWidth('join-'+scenario);
  assert.match(await p.innerText('#reply'),/Welcome back/);
  assert.match(await p.getAttribute('#coachVoice','src'),/rejoin/);
  assert.equal(await p.innerText('#timer'),'3:00');
@@ -71,9 +72,15 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
    if(scenario!=='wrong')assert.match(await p.innerText('#reply'),/Nice move/);
    await p.waitForTimeout(200);
  }
- await click('#stop');
+ if(scenario==="accept"){
+   const steps=[];
+   function solveFive(n,a,b,c){if(n){solveFive(n-1,a,c,b);steps.push([a,b]);solveFive(n-1,c,b,a)}}
+   solveFive(5,0,2,1);
+   for(const [a,b] of steps.slice(1)) for(const peg of [a,b]) await click('[data-peg="'+peg+'"]');
+   assert.match(await p.innerText('#outcome'),/31 moves/);
+ }else await click('#stop');
  await p.selectOption('#perceived',scenario==='none'?'unheard':'uncertain');
- await shot('post-'+scenario);
+ await checkWidth('post-'+scenario);
  assert.equal(await p.locator('#postRatings fieldset:visible').count(),clue?8:3);
  for(const f of await p.locator('#followup fieldset:visible').all())await f.locator('label').first().click();
  assert(await p.isHidden('#challenge'));
@@ -93,15 +100,15 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
  assert.equal(ratings.rapport,clue?1:undefined);
  assert.equal(ratings.lead,scenario==='none'?undefined:1);
  assert.equal(ratings.direction,clue?1:undefined);
- await shot('bonusInvite');
+ await checkWidth('bonusInvite');
  if(['none','contact','button'].includes(scenario)){
    await click('#bonusStart');
    assert.equal(await p.locator('.disk').count(),6);
    assert.equal(await p.locator('.peg:disabled').count(),3);
    assert.equal(await p.innerText('#timer'),'5:00');
-   assert.match(await p.innerText('#reply'),/six rings/);
+   assert.match(await p.innerText('#reply'),/six rings.*sixty-three moves/);
    assert.match(await p.getAttribute('#coachVoice','src'),/bonus\.wav/);
-   await shot('bonusBoard');
+   await checkWidth('bonusBoard');
    await click('#start');
    if(scenario==='none'){
      const steps=[];
@@ -122,6 +129,13 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
    assert.equal(records.length,6);
    const bonus=records.at(-1);
    assert.equal(api.metrics_(bonus).roundName,'bonus');
+   if(scenario==='none'){
+     const score=api.metrics_(bonus);
+     assert.equal(score.moves,63);
+     assert.equal(score.requests,1);
+     assert.equal(score.followed,1);
+     assert.equal(score.bonusParent,task.id);
+   }
    assert.equal(bonus.outcome,({none:'solved',contact:'time_limit',button:'stopped'})[scenario]);
    assert.equal(bonus.disks,6);
    assert.notEqual(bonus.id,task.id);
@@ -129,13 +143,34 @@ const site="https://abkimc.github.io/hanoi-reachy-study/";
    assert.equal(bonus.events.find(e=>e.type==='task_started').remaining,63);
    assert.deepEqual(bonus.assignment,task.assignment);
    assert(await p.isHidden('#followup'));
+   assert.equal(await p.locator('#bonusSurvey fieldset:visible').count(),2);
+   if(scenario==='contact'){
+     await click('#skipBonusFeedback');
+     assert.equal(records.length,6);
+   }else{
+     await click('#bonusSurvey [type=submit]');
+     assert.equal(records.length,6);
+     await click('#bonusSurvey [name=bonusUseful][value="6"] + span');
+     await click('#bonusSurvey [name=bonusReuse][value="4"] + span');
+     await click('#bonusSurvey [type=submit]');
+     if(scenario==='button'){
+       await p.getByText('Retry answers').click();
+     }
+     await p.getByText('Bonus answers saved.',{exact:false}).waitFor();
+     if(scenario==='button')assert.deepEqual(records.at(-1),records.at(-2));
+     assert.equal(records.at(-1).id,bonus.id);
+     assert.equal(records.at(-1).stage,'bonus_feedback');
+     assert.deepEqual(records.at(-1).ratings,{bonusUseful:6,bonusReuse:4});
+     assert.equal(records.filter(x=>x.id===bonus.id && x.stage==='assisted').length,1);
+   }
+   assert(await p.isHidden('#bonusSurvey'));
  }else{
    await click('#leave');
    assert(await p.isHidden('#challenge'));
    assert.equal(records.length,5);
  }
  assert.equal(errors.length,0);
- fs.writeFileSync(dir+scenario+'.json',JSON.stringify(records));
+
  console.log(scenario,"PASS",width,m.exposure,m.cheers);await p.close();
  }
  }finally{await b.close()}

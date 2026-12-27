@@ -79,6 +79,10 @@ function makeRatings(id, items) {
 makeRatings("preRatings", [stress]);
 makeRatings("midRatings", [stress]);
 makeRatings("postRatings", followup);
+makeRatings("bonusRatings", [
+  ["bonusUseful", "How useful was it to have Reachy available for help during the bonus round?", 1, 7, "Not at all useful", "Very useful"],
+  ["bonusReuse", "How likely are you to choose Reachy for another difficult puzzle?", 1, 7, "Very unlikely", "Very likely"]
+]);
 makeRatings("checks", [
   ["direction", "How did Reachy guide you?", 1, 7, "Gave instructions", "Made suggestions"],
   ["initiative", "Who took the lead in offering or asking for help?", 1, 7, "I did", "Reachy did"],
@@ -438,6 +442,7 @@ function end(outcome) {
   }
   if (bonus) {
     $("after").querySelector("h1").textContent = "Bonus complete";
+    $("bonusSurvey").hidden = false;
     $("after").querySelector(".eyebrow").textContent = "Six rings";
     $("outcome").textContent = result + (outcome === "solved" ? "" : " Moves made: " + count + ".");
     screen("after");
@@ -501,7 +506,8 @@ function say(lines, animation = "hint", request) {
     }
     if (briefing) $("reply").textContent = captions[index];
     const key = lines[index++];
-    const url = "media/voice/" + run.assignment.voice + "/" + key + ".wav";
+    const url = "media/voice/" + run.assignment.voice + "/" + key + ".wav" +
+      (["bonus","rules-moves"].includes(key) ? "?v=minimum2" : "");
     const requested = performance.now();
     $("voiceStatus").textContent = "Loading audio…";
     const failed = () => {
@@ -706,17 +712,45 @@ $("bonusStart").onclick = () => {
 };
 async function saveBonus() {
   $("bonusRetry").hidden = true;
+  const submit = $("bonusSurvey").querySelector("[type=submit]");
   if (!config.formsEndpoint) {
-    $("saveStatus").textContent = "Preview complete. Download your record below.";
+    $("saveStatus").textContent = "Preview only. Nothing will be uploaded.";
+    submit.disabled = false;
     return;
   }
   $("saveStatus").textContent = "Your survey is saved. Saving your bonus round…";
   // The existing form accepts puzzle stage assisted. Round and a fresh ID isolate bonus rows.
   const ok = await sendRecord({ id: run.bonusId, code: run.code, condition: run.condition, stage: "assisted", ...run.bonus });
-  $("saveStatus").textContent = ok ? "Bonus saved. You can close this page." : "Your survey is saved. Retry the bonus save or download your record.";
+  $("saveStatus").textContent = ok ? "Bonus saved." : "Your main survey is saved. Retry the bonus save or download your record.";
+  submit.disabled = !ok;
   $("bonusRetry").hidden = ok;
 }
 $("bonusRetry").onclick = saveBonus;
+const bonusForm = $("bonusSurvey");
+$("skipBonusFeedback").onclick = () => {
+  bonusForm.hidden = true;
+  $("outcome").textContent += " Thank you for playing!";
+};
+bonusForm.onsubmit = async event => {
+  event.preventDefault();
+  const submit = bonusForm.querySelector("[type=submit]");
+  if (submit.disabled || bonusForm.hidden) return;
+  if (!run.bonusFeedback) run.bonusFeedback = readRatings(bonusForm);
+  for (const el of bonusForm.elements) el.disabled = true;
+  $("saveStatus").textContent = "Saving bonus answers…";
+  const ok = !config.formsEndpoint || await sendRecord({
+    id: run.bonusId, code: run.code, condition: run.condition, stage: "bonus_feedback", ratings: run.bonusFeedback
+  });
+  if (!ok) {
+    submit.disabled = false;
+    submit.textContent = "Retry answers";
+    $("saveStatus").textContent = "Your moves are saved. Retry your answers or download your record.";
+    return;
+  }
+  bonusForm.hidden = true;
+  $("saveStatus").textContent = config.formsEndpoint ? "Bonus answers saved. Thank you!" : "Preview complete. Nothing was uploaded.";
+  screen("after");
+};
 $("download").onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(run, null, 2)], { type: "application/json" }));
   const link = document.createElement("a");

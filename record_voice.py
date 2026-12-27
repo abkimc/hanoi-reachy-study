@@ -18,14 +18,14 @@ lines = {
     "goal": "Stack all the rings on peg 3 to finish.",
     "top": "Only the top ring on each peg can move.",
     "hello": "Hi, I’m Reachy! I’m glad you’re here. Let’s get you started.",
-    "bonus": "Ready for six rings? Let’s give it a try. I’m here if you need a hint.",
+    "bonus": "Ready for six rings? You’ll need at least sixty-three moves to solve this one. I’m here if you need a hint.",
     "rejoin": "Welcome back! We’ve got five rings this time. I’m here if you’d like a hint.",
     "team-one": "Nice move! We’ve got this.",
     "team-two": "We’re getting there together.",
     "team-three": "That worked! Nice teamwork.",
     "rules-goal": "Move the whole tower from peg 1 to peg 3.",
     "rules-two": "Move one top ring at a time. Never put a larger ring on a smaller one.",
-    "rules-moves": "Each extra ring doubles the minimum moves, plus one. That’s 7, 15, then 31 moves.",
+    "rules-moves": "With three rings, you need at least seven moves to solve the puzzle. With five rings, you need at least thirty-one moves.",
     "collaborative-ready": "Let’s work together. You can ask me for a suggestion.",
     "directive-ready": "Follow my instructions. Ask for the next move when needed.",
     "collaborative-offer": "Would you like us to try a move together?",
@@ -51,7 +51,7 @@ for disk, color in enumerate(("orange", "coral", "teal", "purple", "yellow", "bl
             lines["warm-"+key] = ["You’ve got this.", "I’m with you.", "Happy to help."][(disk+source+target)%3] + f" Move {move}."
 
 def record(name, text, bank):
-    spoken = text.replace("7, 15, then 31", "seven, fifteen, then thirty-one")
+    spoken = text
     phonemes = kokoro_phonemes(spoken, voice.tokenizer)
     samples, rate = voice.create(phonemes, voice=speakers[bank], speed=(.94 if bank == "lily" else 1.06), is_phonemes=True, trim=False)
     # Slightly widen the register contrast, preserving a common 24 kHz file rate.

@@ -92,3 +92,5 @@ aside{padding:0;overflow:hidden}.robot-stage{position:relative;min-height:clamp(
 #download,#bonusRetry{margin:6px 0}
 #puzzle.bonus .peg{min-height:248px}
 @media(max-width:650px){#puzzle.bonus .peg{min-height:207px}#puzzle.bonus .disk{height:clamp(17px,2.5svh,21px)}}
+#bonusSurvey fieldset{margin-bottom:22px}#bonusSurvey button{margin:4px 6px 4px 0}
+#bonusSurvey button:disabled{opacity:.58;cursor:wait}

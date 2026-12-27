@@ -98,7 +98,7 @@ function upgradeBonusResults(){
   const book=SpreadsheetApp.getActiveSpreadsheet(), sheet=book.getSheetByName("Reachy Live"), source=responseTab_();
   const ref="'"+source.getName().replace(/'/g,"''")+"'!A:";
   const old=sheet.getRange("A4").getFormula();
-  if(!old.startsWith("=REACHY_RESULTS("+ref)||!sheet.getRange("A38:K51").isBlank())throw Error("Review existing results first");
+  if(!old.startsWith("=REACHY_RESULTS("+ref)||(!sheet.getRange("A38:K51").isBlank() && !REACHY_RESULTS([["date"]]).every((r,i)=>sheet.getRange(i+4,1).getDisplayValue()===r[0])))throw Error("Review existing results first");
   const titles=source.getRange(1,1,1,source.getLastColumn()).getValues()[0];
   if(!titles.includes("Bonus parent ID"))throw Error("Add bonus fields first");
   formatResults_(sheet,ref+source.getRange(1,source.getLastColumn()).getA1Notation().replace(/1$/,""));
