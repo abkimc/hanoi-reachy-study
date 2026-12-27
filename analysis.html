@@ -80,16 +80,24 @@ const med=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?(b[(b.length-1)>>1
 const fmt=x=>x==null?"—":x.toFixed(2);
 const itemNames={"understood":"Felt understood","comfort":"Felt comfortable","team":"Worked well together","connected":"Felt connected","reuse":"Would use again","warmth":"Perceived warmth","competence":"Perceived competence","natural":"Voice naturalness","direction":"Perceived help style","lead":"Perceived initiative"};
 function prepare(rows){
- const runs=new Map(), skipped=[],bonuses=[],duplicated=[];
+ const runs=new Map(), skipped=[],bonuses=[],duplicated=[],plays=new Map(),feedback=new Map();
  for(const [i,r] of rows.entries()){
   const stage=r["Study stage"],key=r["Record ID"]||"",date=iso(r.date);
-  if(!key||!date||!stages.includes(stage)||!key.endsWith(":"+stage)){skipped.push(i+2);continue}
+  if(!key||!date||(!stages.includes(stage)&&stage!=="bonus_feedback")||!key.endsWith(":"+stage)){skipped.push(i+2);continue}
   const id=key.slice(0,-stage.length-1);
+  if(stage==="bonus_feedback"){
+    if(feedback.has(id))duplicated.push(i+2);else feedback.set(id,r);
+    continue;
+  }
   let tag={};
   if(r["Task event timeline (JSON)"]?.startsWith("[")){
    try{tag=JSON.parse(r["Task event timeline (JSON)"]).find(x=>x.type==="assignment")||{}}catch{}
   }
-  if(r.Round==="bonus"||tag.round==="bonus"){bonuses.push(date);continue}
+  if(r.Round==="bonus"||tag.round==="bonus"){
+   if(plays.has(id)){duplicated.push(i+2);continue}
+   plays.set(id,{r,date,parent:r["Bonus parent ID"]||tag.parentId});
+   continue;
+  }
   if(!runs.has(id))runs.set(id,{});
   const s=runs.get(id);
   if(s[stage]){duplicated.push(i+2);continue}
@@ -116,7 +124,16 @@ function prepare(rows){
    o.kind=!a||o.shown===null||o.request===null?"unknown":o.request>0?(o.auto||o.accepted?"mixed":"request"):o.auto>0?(o.accepted?"mixed":"auto"):o.accepted>0?"accepted":o.shown>0?"other":o.offers>0?"offer":o.offers===0?"none":"unknown";
    sessions.push(o);
  }
- if(rows.length&&!sessions.length)throw Error("לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.");
+ for(const [id,{r,date,parent}] of plays){
+   const main=runs.get(parent), stamp=main?.before?.stamp||Object.values(main||{}).map(x=>x.stamp).sort()[0]||localStamp(r.date,date);
+   const answers=feedback.get(id);
+   const f=answers?.["Participant code"]===r["Participant code"]&&answers?answers:{};
+   bonuses.push({day:stamp.slice(0,10),wave:waveOf(stamp),voice:r.Voice,mode:r.Initiative,style:r["Help style"],version:num(r["Study version"])||num(r["Disk count"])-1,
+     disks:num(r["Disk count"]),moves:num(r["Legal moves"]),errors:num(r["Illegal moves"]),requests:num(r["Independent requests"]),accepted:num(r["Offers accepted"]),
+     automatic:num(r["Automatic hints"]),shown:num(r["Hints shown"]),scorable:num(r["Scorable hints"]),followed:num(r["Hints followed"]),
+     useful:num(f["Bonus help availability"]),reuse:num(f["Bonus choose Reachy again"])});
+ }
+ if(rows.length&&!sessions.length&&!bonuses.length&&!feedback.size)throw Error("לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.");
  return {sessions,skipped,bonuses,duplicated,total:rows.length};
 }
 const vals=(rows,k)=>nums(rows.map(o=>o[k]));
@@ -229,7 +246,8 @@ function draw(){
  const wave=$("wave").value;
  const rows=data.sessions.filter(x=>(!wave||x.wave===wave)&&inRange(x.day)&&(!v||String(x.version)===v));
 
- const bonuses=data.bonuses.filter(inRange).length;
+ const bonusRows=data.bonuses.filter(b=>(!wave||b.wave===wave)&&inRange(b.day)&&(!v||String(b.version)===v));
+ const bonuses=bonusRows.length;
  let h='<p class="muted">'+bdi(from||'…')+' עד '+bdi(to||'…')+' · במקור '+data.total+' רשומות. בבחירה '+rows.reduce((s,o)=>s+o.stage.length,0)+' רשומות עיקריות ב־'+rows.length+' מפגשים. סבבי בונוס בטווח התאריכים, מחוץ לניתוח · '+bonuses+'.</p>';
  h+='<p class="muted">סבב שני כולל מפגשים שהתחילו אחרי <bdi dir="ltr">24/12/2026 21:01:56</bdi> לפי שעון ישראל. השיוך לפי חותמת הזמן בשאלון הפתיחה, ובהיעדרו לפי הרשומה המוקדמת ביותר במפגש.</p>';
  if(data.skipped.length||data.duplicated.length)h+='<div class="alert">שורות לא תקינות · '+(data.skipped.join(", ")||"—")+' · שורות שלב כפולות שהושמטו אחרי ההופעה הראשונה · '+(data.duplicated.join(", ")||"—")+'</div>';
@@ -241,6 +259,12 @@ function draw(){
    h+='<h2 class="waveHeading">'+title+' &nbsp; · &nbsp; '+group.length+' מפגשים &nbsp; · &nbsp; '+count(group,"after")+' שאלוני סיום</h2>';
    if(!group.length)h+='<section>אין עדיין מפגשים בבחירה זו.</section>';
    for(const ver of [...new Set(group.map(r=>r.version))].sort())h+=cohort(group.filter(r=>r.version===ver),ver,only);
+   const extra=bonusRows.filter(b=>b.wave===id&&b.disks===6);
+   if(extra.length){
+     const total=k=>sum(vals(extra,k))??"—";
+     h+='<section><h3>בונוס • שש טבעות</h3>'+table(["משחקים","מהלכים","בקשות","הצעות שהתקבלו","אוטומטיים","רמזים שהוצגו","בוצעו / ניתנים להערכה"],[[extra.length,total("moves"),total("requests"),total("accepted"),total("automatic"),total("shown"),bdi(total("followed")+" / "+total("scorable"))]]);
+     h+='<p>זמינות העזרה · '+fmt(mean(vals(extra,"useful")))+' מתוך 7 · בחירה חוזרת בריצ׳י · '+fmt(mean(vals(extra,"reuse")))+' מתוך 7 · שאלוני בונוס · '+vals(extra,"reuse").length+'</p></section>';
+   }
  }
  $("view").innerHTML=h;
 }

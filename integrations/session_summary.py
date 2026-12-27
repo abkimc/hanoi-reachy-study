@@ -75,18 +75,19 @@ def summarize(rows):
         if stage != row["Study stage"] or stage in sessions[session]:
             raise ValueError(f"Check duplicate or inconsistent stage in {session}")
         sessions[session][stage] = row
-    # The deployed Form accepts only the original five stages. Optional tasks
-    # use a distinct run ID, so join them by explicit parent, never by code.
+    # Bonus play and its optional questionnaire share a separate UUID.
     bonuses = {}
     for session, stages in list(sessions.items()):
         events = read_events(stages.get("assisted", {}))
         tag = next((e for e in events if e["type"] == "assignment" and e.get("round") == "bonus"), None)
         if tag:
             parent = tag["parentId"]
-            if parent in bonuses or len(stages) != 1:
+            if parent in bonuses or set(stages) - {"assisted","bonus_feedback"}:
                 raise ValueError(f"Ambiguous optional challenge for {parent}")
-            bonuses[parent] = sessions.pop(session)["assisted"]
+            bonuses[parent] = sessions.pop(session)
             sessions.setdefault(parent, {})
+        elif "bonus_feedback" in stages:
+            raise ValueError(f"Missing bonus play for {session}")
     for session, stages in sessions.items():
         def events(stage):
             return read_events(stages.get(stage, {}))
@@ -137,7 +138,18 @@ def summarize(rows):
             for kind in ("move","illegal_move","audio_started","audio_ended","audio_interrupted",
                          "audio_muted","audio_failed","sound_setting","rules_replayed"):
                 result[name+"_"+kind] = sum(e["type"]==kind for e in timeline) if row else None
-        bonus = bonuses.get(session, {})
+        extra = bonuses.get(session, {})
+        bonus = extra.get("assisted", {})
+        feedback = extra.get("bonus_feedback", {})
+        result["bonus_disks"] = bonus.get("Disk count")
+        for name, col in (("useful","Bonus help availability"), ("reuse","Bonus choose Reachy again")):
+            result["bonus_"+name] = int(feedback[col]) if feedback.get(col) else None
+        for name, col in (("moves","Legal moves"), ("errors","Illegal moves"), ("requests","Independent requests"),
+                          ("accepted","Offers accepted"), ("auto","Automatic hints"), ("shown","Hints shown"),
+                          ("scorable","Scorable hints"), ("followed","Hints followed")):
+            result["bonus_"+name] = int(bonus[col]) if bonus.get(col) else None
+        result["bonus_followed_fraction"] = (result["bonus_followed"]/result["bonus_scorable"]
+                                             if result["bonus_scorable"] and result["bonus_followed"] is not None else None)
         result["bonus_outcome"] = bonus.get("Puzzle outcome")
         result["bonus_ms"] = bonus.get("Puzzle duration (ms)")
         result["progress_moves"] = sum(e.get("progress") is True for e in task) if assignment.get("version") in (4,5) and task else None

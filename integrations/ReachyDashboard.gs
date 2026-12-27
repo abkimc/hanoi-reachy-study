@@ -64,11 +64,21 @@ function REACHY_RESULTS(cells) {
   line("פתרו עם ריצ׳י",g=>g.filter(o=>o.assisted==="solved").length);
   for(const [k,label] of Object.entries({soloTime:"משך לבד בשניות",assistedTime:"משך עם ריצ׳י בשניות",assistedLegal:"מהלכים חוקיים עם ריצ׳י",assistedErrors:"טעויות עם ריצ׳י"}))line(label,avg(k));
   line("ללא הצעה או עזרה",g=>g.filter(o=>o.kind==="none").length);
-  line("קיבלו רמז",g=>g.filter(o=>o.shown>0).length);
+  line("מפגשים עם רמז אחד לפחות",g=>g.filter(o=>o.shown>0).length);
   for(const [k,label] of Object.entries({offers:"הצעות",accepted:"הצעות שהתקבלו",request:"בקשות עצמאיות",auto:"רמזים אוטומטיים",shown:"רמזים שהוצגו",scorable:"רמזים שניתן להעריך",followed:"רמזים שבוצעו"}))line(label,total(k));
   line("שיעור היענות",g=>total("scorable")(g)>0?total("followed")(g)/total("scorable")(g):"—");
   line("משיבים למדד הקרבה",g=>nums(g.map(o=>o.rapport)).length);
   for(const [k,label] of Object.entries({rapport:"קרבה",warmth:"חמימות",competence:"מסוגלות",natural:"טבעיות הקול",understood:"הבנה",comfort:"נוחות",reuse:"רצון לשימוש חוזר",before:"לחץ בהתחלה",between:"לחץ בין השלבים",after:"לחץ בסיום"}))line(label,avg(k));
+  const extras = groups.map((_,i)=>data.bonuses.filter(b=>b.disks===6 && b.wave===(i<5?"1":"2") &&
+    (i%5===0 || (b.style==="Collaborative" && b.voice===(i%5<=2?"Atlas":"Lily") && b.mode===((i%5)%2===1?"Active":"Passive")))));
+  const bonusLine=(title,fn)=>grid.push([title,...extras.map(fn)]);
+  bonusLine("בונוס 6 · משחקים",g=>g.length);
+  bonusLine("בונוס · עם רמז אחד לפחות",g=>g.filter(o=>o.shown>0).length);
+  for(const [key,title] of Object.entries({moves:"מהלכים",errors:"טעויות",requests:"בקשות עצמאיות",accepted:"הצעות שהתקבלו",automatic:"אוטומטיים",shown:"רמזים שהוצגו",scorable:"ניתנים להערכה",followed:"רמזים שבוצעו"}))bonusLine("בונוס · "+title,total(key));
+  bonusLine("בונוס · שיעור היענות",g=>total("scorable")(g)>0?total("followed")(g)/total("scorable")(g):"—");
+  bonusLine("בונוס · שאלונים",g=>nums(g.map(o=>o.useful)).length);
+  bonusLine("בונוס · זמינות העזרה",avg("useful"));
+  bonusLine("בונוס · בחירה חוזרת",avg("reuse"));
   grid.push(["בונוסים בנפרד",data.bonuses.length,"כפילויות",data.duplicated.length,"דילוגים",data.skipped.length,"סבב לא ידוע",rows.filter(o=>o.wave==="?").length,"","",""]);
   return grid;
 }
@@ -80,10 +90,25 @@ function openReachyResults() {
   const source = responseTab_();
   const range = "'"+source.getName().replace(/'/g,"''")+"'!A:"+source.getRange(1,source.getLastColumn()).getA1Notation().replace(/1$/,"");
   const sheet = book.insertSheet(name);
+  formatResults_(sheet,range);
+  book.setActiveSheet(sheet);
+}
+
+function upgradeBonusResults(){
+  const book=SpreadsheetApp.getActiveSpreadsheet(), sheet=book.getSheetByName("Reachy Live"), source=responseTab_();
+  const ref="'"+source.getName().replace(/'/g,"''")+"'!A:";
+  const old=sheet.getRange("A4").getFormula();
+  if(!old.startsWith("=REACHY_RESULTS("+ref)||!sheet.getRange("A38:K51").isBlank())throw Error("Review existing results first");
+  const titles=source.getRange(1,1,1,source.getLastColumn()).getValues()[0];
+  if(!titles.includes("Bonus parent ID"))throw Error("Add bonus fields first");
+  formatResults_(sheet,ref+source.getRange(1,source.getLastColumn()).getA1Notation().replace(/1$/,""));
+}
+
+function formatResults_(sheet,range) {
   const grid = REACHY_RESULTS([["date"]]);
   const n = grid.length;
   sheet.setRightToLeft(true).setFrozenRows(4);
-  sheet.setColumnWidth(1,210).setColumnWidths(2,10,90);
+  sheet.setColumnWidth(1,236).setColumnWidths(2,10,90);
   sheet.getRange(1,1,n+3,11).setFontFamily("Arial").setFontSize(11).setVerticalAlignment("middle").setHorizontalAlignment("center");
   sheet.setRowHeights(1,n+3,28);
   sheet.getRange("A1:K1").merge().setValue("Reachy Mini    /    תוצאות בזמן אמת     •     מגדלי האנוי").setBackground("#162643").setFontColor("white").setFontSize(16);
@@ -95,15 +120,14 @@ function openReachyResults() {
   sheet.getRange(5,1,n-2,1).setHorizontalAlignment("right");
   for (let i=1;i<n-1;i++){
     const label=grid[i][0], row=i+4;
-    const emphasis=["מפגשים","שאלוני סיום","קרבה","שיעור היענות"].includes(label);
+    const emphasis=["מפגשים","שאלוני סיום","קרבה","שיעור היענות","בונוס 6 · משחקים","בונוס · שאלונים"].includes(label);
     if(emphasis)sheet.getRange(row,1,1,11).setFontWeight("bold");
     sheet.getRange(row,2,1,5).setBackground(emphasis?"#d8e3ff":i%2?"#eff4ff":"#f8faff");
     sheet.getRange(row,7,1,5).setBackground(emphasis?"#c4f1e6":i%2?"#e8faf4":"#f6fffc");
-    sheet.getRange(row,2,1,10).setNumberFormat(label==="שיעור היענות"?"0.0%":(i>=8&&i<=11)||i>=23?"0.00":"0");
+    sheet.getRange(row,2,1,10).setNumberFormat(label.endsWith("שיעור היענות")?"0.0%":(i>=8&&i<=11)||(i>=23&&i<=32)||i>=45?"0.00":"0");
   }
   sheet.getRange(n+3,1,1,11).setBackground("#e3eaf5");
   sheet.getRange("A4").setFormula("=REACHY_RESULTS("+range+")");
-  book.setActiveSheet(sheet);
 }
 
 const iso=s=>{
@@ -156,16 +180,24 @@ const med=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?(b[(b.length-1)>>1
 const fmt=x=>x==null?"—":x.toFixed(2);
 const itemNames={"understood":"Felt understood","comfort":"Felt comfortable","team":"Worked well together","connected":"Felt connected","reuse":"Would use again","warmth":"Perceived warmth","competence":"Perceived competence","natural":"Voice naturalness","direction":"Perceived help style","lead":"Perceived initiative"};
 function prepare(rows){
- const runs=new Map(), skipped=[],bonuses=[],duplicated=[];
+ const runs=new Map(), skipped=[],bonuses=[],duplicated=[],plays=new Map(),feedback=new Map();
  for(const [i,r] of rows.entries()){
   const stage=r["Study stage"],key=r["Record ID"]||"",date=iso(r.date);
-  if(!key||!date||!stages.includes(stage)||!key.endsWith(":"+stage)){skipped.push(i+2);continue}
+  if(!key||!date||(!stages.includes(stage)&&stage!=="bonus_feedback")||!key.endsWith(":"+stage)){skipped.push(i+2);continue}
   const id=key.slice(0,-stage.length-1);
+  if(stage==="bonus_feedback"){
+    if(feedback.has(id))duplicated.push(i+2);else feedback.set(id,r);
+    continue;
+  }
   let tag={};
   if(r["Task event timeline (JSON)"]?.startsWith("[")){
    try{tag=JSON.parse(r["Task event timeline (JSON)"]).find(x=>x.type==="assignment")||{}}catch{}
   }
-  if(r.Round==="bonus"||tag.round==="bonus"){bonuses.push(date);continue}
+  if(r.Round==="bonus"||tag.round==="bonus"){
+   if(plays.has(id)){duplicated.push(i+2);continue}
+   plays.set(id,{r,date,parent:r["Bonus parent ID"]||tag.parentId});
+   continue;
+  }
   if(!runs.has(id))runs.set(id,{});
   const s=runs.get(id);
   if(s[stage]){duplicated.push(i+2);continue}
@@ -192,7 +224,16 @@ function prepare(rows){
    o.kind=!a||o.shown===null||o.request===null?"unknown":o.request>0?(o.auto||o.accepted?"mixed":"request"):o.auto>0?(o.accepted?"mixed":"auto"):o.accepted>0?"accepted":o.shown>0?"other":o.offers>0?"offer":o.offers===0?"none":"unknown";
    sessions.push(o);
  }
- if(rows.length&&!sessions.length)throw Error("לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.");
+ for(const [id,{r,date,parent}] of plays){
+   const main=runs.get(parent), stamp=main?.before?.stamp||Object.values(main||{}).map(x=>x.stamp).sort()[0]||localStamp(r.date,date);
+   const answers=feedback.get(id);
+   const f=answers?.["Participant code"]===r["Participant code"]&&answers?answers:{};
+   bonuses.push({day:stamp.slice(0,10),wave:waveOf(stamp),voice:r.Voice,mode:r.Initiative,style:r["Help style"],version:num(r["Study version"])||num(r["Disk count"])-1,
+     disks:num(r["Disk count"]),moves:num(r["Legal moves"]),errors:num(r["Illegal moves"]),requests:num(r["Independent requests"]),accepted:num(r["Offers accepted"]),
+     automatic:num(r["Automatic hints"]),shown:num(r["Hints shown"]),scorable:num(r["Scorable hints"]),followed:num(r["Hints followed"]),
+     useful:num(f["Bonus help availability"]),reuse:num(f["Bonus choose Reachy again"])});
+ }
+ if(rows.length&&!sessions.length&&!bonuses.length&&!feedback.size)throw Error("לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.");
  return {sessions,skipped,bonuses,duplicated,total:rows.length};
 }
 
@@ -280,16 +321,24 @@ function reachyHtml_() {
     "const fmt=x=>x==null?\"—\":x.toFixed(2);",
     "const itemNames={\"understood\":\"Felt understood\",\"comfort\":\"Felt comfortable\",\"team\":\"Worked well together\",\"connected\":\"Felt connected\",\"reuse\":\"Would use again\",\"warmth\":\"Perceived warmth\",\"competence\":\"Perceived competence\",\"natural\":\"Voice naturalness\",\"direction\":\"Perceived help style\",\"lead\":\"Perceived initiative\"};",
     "function prepare(rows){",
-    " const runs=new Map(), skipped=[],bonuses=[],duplicated=[];",
+    " const runs=new Map(), skipped=[],bonuses=[],duplicated=[],plays=new Map(),feedback=new Map();",
     " for(const [i,r] of rows.entries()){",
     "  const stage=r[\"Study stage\"],key=r[\"Record ID\"]||\"\",date=iso(r.date);",
-    "  if(!key||!date||!stages.includes(stage)||!key.endsWith(\":\"+stage)){skipped.push(i+2);continue}",
+    "  if(!key||!date||(!stages.includes(stage)&&stage!==\"bonus_feedback\")||!key.endsWith(\":\"+stage)){skipped.push(i+2);continue}",
     "  const id=key.slice(0,-stage.length-1);",
+    "  if(stage===\"bonus_feedback\"){",
+    "    if(feedback.has(id))duplicated.push(i+2);else feedback.set(id,r);",
+    "    continue;",
+    "  }",
     "  let tag={};",
     "  if(r[\"Task event timeline (JSON)\"]?.startsWith(\"[\")){",
     "   try{tag=JSON.parse(r[\"Task event timeline (JSON)\"]).find(x=>x.type===\"assignment\")||{}}catch{}",
     "  }",
-    "  if(r.Round===\"bonus\"||tag.round===\"bonus\"){bonuses.push(date);continue}",
+    "  if(r.Round===\"bonus\"||tag.round===\"bonus\"){",
+    "   if(plays.has(id)){duplicated.push(i+2);continue}",
+    "   plays.set(id,{r,date,parent:r[\"Bonus parent ID\"]||tag.parentId});",
+    "   continue;",
+    "  }",
     "  if(!runs.has(id))runs.set(id,{});",
     "  const s=runs.get(id);",
     "  if(s[stage]){duplicated.push(i+2);continue}",
@@ -316,7 +365,16 @@ function reachyHtml_() {
     "   o.kind=!a||o.shown===null||o.request===null?\"unknown\":o.request>0?(o.auto||o.accepted?\"mixed\":\"request\"):o.auto>0?(o.accepted?\"mixed\":\"auto\"):o.accepted>0?\"accepted\":o.shown>0?\"other\":o.offers>0?\"offer\":o.offers===0?\"none\":\"unknown\";",
     "   sessions.push(o);",
     " }",
-    " if(rows.length&&!sessions.length)throw Error(\"לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.\");",
+    " for(const [id,{r,date,parent}] of plays){",
+    "   const main=runs.get(parent), stamp=main?.before?.stamp||Object.values(main||{}).map(x=>x.stamp).sort()[0]||localStamp(r.date,date);",
+    "   const answers=feedback.get(id);",
+    "   const f=answers?.[\"Participant code\"]===r[\"Participant code\"]&&answers?answers:{};",
+    "   bonuses.push({day:stamp.slice(0,10),wave:waveOf(stamp),voice:r.Voice,mode:r.Initiative,style:r[\"Help style\"],version:num(r[\"Study version\"])||num(r[\"Disk count\"])-1,",
+    "     disks:num(r[\"Disk count\"]),moves:num(r[\"Legal moves\"]),errors:num(r[\"Illegal moves\"]),requests:num(r[\"Independent requests\"]),accepted:num(r[\"Offers accepted\"]),",
+    "     automatic:num(r[\"Automatic hints\"]),shown:num(r[\"Hints shown\"]),scorable:num(r[\"Scorable hints\"]),followed:num(r[\"Hints followed\"]),",
+    "     useful:num(f[\"Bonus help availability\"]),reuse:num(f[\"Bonus choose Reachy again\"])});",
+    " }",
+    " if(rows.length&&!sessions.length&&!bonuses.length&&!feedback.size)throw Error(\"לא נמצאו רשומות תקינות. יש לבחור את גיליון התגובות המלא.\");",
     " return {sessions,skipped,bonuses,duplicated,total:rows.length};",
     "}",
     "const vals=(rows,k)=>nums(rows.map(o=>o[k]));",
@@ -429,7 +487,8 @@ function reachyHtml_() {
     " const wave=$(\"wave\").value;",
     " const rows=data.sessions.filter(x=>(!wave||x.wave===wave)&&inRange(x.day)&&(!v||String(x.version)===v));",
     "",
-    " const bonuses=data.bonuses.filter(inRange).length;",
+    " const bonusRows=data.bonuses.filter(b=>(!wave||b.wave===wave)&&inRange(b.day)&&(!v||String(b.version)===v));",
+    " const bonuses=bonusRows.length;",
     " let h='<p class=\"muted\">'+bdi(from||'…')+' עד '+bdi(to||'…')+' · במקור '+data.total+' רשומות. בבחירה '+rows.reduce((s,o)=>s+o.stage.length,0)+' רשומות עיקריות ב־'+rows.length+' מפגשים. סבבי בונוס בטווח התאריכים, מחוץ לניתוח · '+bonuses+'.</p>';",
     " h+='<p class=\"muted\">סבב שני כולל מפגשים שהתחילו אחרי <bdi dir=\"ltr\">24/12/2026 21:01:56</bdi> לפי שעון ישראל. השיוך לפי חותמת הזמן בשאלון הפתיחה, ובהיעדרו לפי הרשומה המוקדמת ביותר במפגש.</p>';",
     " if(data.skipped.length||data.duplicated.length)h+='<div class=\"alert\">שורות לא תקינות · '+(data.skipped.join(\", \")||\"—\")+' · שורות שלב כפולות שהושמטו אחרי ההופעה הראשונה · '+(data.duplicated.join(\", \")||\"—\")+'</div>';",
@@ -441,6 +500,12 @@ function reachyHtml_() {
     "   h+='<h2 class=\"waveHeading\">'+title+' &nbsp; · &nbsp; '+group.length+' מפגשים &nbsp; · &nbsp; '+count(group,\"after\")+' שאלוני סיום</h2>';",
     "   if(!group.length)h+='<section>אין עדיין מפגשים בבחירה זו.</section>';",
     "   for(const ver of [...new Set(group.map(r=>r.version))].sort())h+=cohort(group.filter(r=>r.version===ver),ver,only);",
+    "   const extra=bonusRows.filter(b=>b.wave===id&&b.disks===6);",
+    "   if(extra.length){",
+    "     const total=k=>sum(vals(extra,k))??\"—\";",
+    "     h+='<section><h3>בונוס • שש טבעות</h3>'+table([\"משחקים\",\"מהלכים\",\"בקשות\",\"הצעות שהתקבלו\",\"אוטומטיים\",\"רמזים שהוצגו\",\"בוצעו / ניתנים להערכה\"],[[extra.length,total(\"moves\"),total(\"requests\"),total(\"accepted\"),total(\"automatic\"),total(\"shown\"),bdi(total(\"followed\")+\" / \"+total(\"scorable\"))]]);",
+    "     h+='<p>זמינות העזרה · '+fmt(mean(vals(extra,\"useful\")))+' מתוך 7 · בחירה חוזרת בריצ׳י · '+fmt(mean(vals(extra,\"reuse\")))+' מתוך 7 · שאלוני בונוס · '+vals(extra,\"reuse\").length+'</p></section>';",
+    "   }",
     " }",
     " $(\"view\").innerHTML=h;",
     "}",

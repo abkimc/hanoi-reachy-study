@@ -64,11 +64,21 @@ function REACHY_RESULTS(cells) {
   line("פתרו עם ריצ׳י",g=>g.filter(o=>o.assisted==="solved").length);
   for(const [k,label] of Object.entries({soloTime:"משך לבד בשניות",assistedTime:"משך עם ריצ׳י בשניות",assistedLegal:"מהלכים חוקיים עם ריצ׳י",assistedErrors:"טעויות עם ריצ׳י"}))line(label,avg(k));
   line("ללא הצעה או עזרה",g=>g.filter(o=>o.kind==="none").length);
-  line("קיבלו רמז",g=>g.filter(o=>o.shown>0).length);
+  line("מפגשים עם רמז אחד לפחות",g=>g.filter(o=>o.shown>0).length);
   for(const [k,label] of Object.entries({offers:"הצעות",accepted:"הצעות שהתקבלו",request:"בקשות עצמאיות",auto:"רמזים אוטומטיים",shown:"רמזים שהוצגו",scorable:"רמזים שניתן להעריך",followed:"רמזים שבוצעו"}))line(label,total(k));
   line("שיעור היענות",g=>total("scorable")(g)>0?total("followed")(g)/total("scorable")(g):"—");
   line("משיבים למדד הקרבה",g=>nums(g.map(o=>o.rapport)).length);
   for(const [k,label] of Object.entries({rapport:"קרבה",warmth:"חמימות",competence:"מסוגלות",natural:"טבעיות הקול",understood:"הבנה",comfort:"נוחות",reuse:"רצון לשימוש חוזר",before:"לחץ בהתחלה",between:"לחץ בין השלבים",after:"לחץ בסיום"}))line(label,avg(k));
+  const extras = groups.map((_,i)=>data.bonuses.filter(b=>b.disks===6 && b.wave===(i<5?"1":"2") &&
+    (i%5===0 || (b.style==="Collaborative" && b.voice===(i%5<=2?"Atlas":"Lily") && b.mode===((i%5)%2===1?"Active":"Passive")))));
+  const bonusLine=(title,fn)=>grid.push([title,...extras.map(fn)]);
+  bonusLine("בונוס 6 · משחקים",g=>g.length);
+  bonusLine("בונוס · עם רמז אחד לפחות",g=>g.filter(o=>o.shown>0).length);
+  for(const [key,title] of Object.entries({moves:"מהלכים",errors:"טעויות",requests:"בקשות עצמאיות",accepted:"הצעות שהתקבלו",automatic:"אוטומטיים",shown:"רמזים שהוצגו",scorable:"ניתנים להערכה",followed:"רמזים שבוצעו"}))bonusLine("בונוס · "+title,total(key));
+  bonusLine("בונוס · שיעור היענות",g=>total("scorable")(g)>0?total("followed")(g)/total("scorable")(g):"—");
+  bonusLine("בונוס · שאלונים",g=>nums(g.map(o=>o.useful)).length);
+  bonusLine("בונוס · זמינות העזרה",avg("useful"));
+  bonusLine("בונוס · בחירה חוזרת",avg("reuse"));
   grid.push(["בונוסים בנפרד",data.bonuses.length,"כפילויות",data.duplicated.length,"דילוגים",data.skipped.length,"סבב לא ידוע",rows.filter(o=>o.wave==="?").length,"","",""]);
   return grid;
 }
@@ -80,10 +90,25 @@ function openReachyResults() {
   const source = responseTab_();
   const range = "'"+source.getName().replace(/'/g,"''")+"'!A:"+source.getRange(1,source.getLastColumn()).getA1Notation().replace(/1$/,"");
   const sheet = book.insertSheet(name);
+  formatResults_(sheet,range);
+  book.setActiveSheet(sheet);
+}
+
+function upgradeBonusResults(){
+  const book=SpreadsheetApp.getActiveSpreadsheet(), sheet=book.getSheetByName("Reachy Live"), source=responseTab_();
+  const ref="'"+source.getName().replace(/'/g,"''")+"'!A:";
+  const old=sheet.getRange("A4").getFormula();
+  if(!old.startsWith("=REACHY_RESULTS("+ref)||!sheet.getRange("A38:K51").isBlank())throw Error("Review existing results first");
+  const titles=source.getRange(1,1,1,source.getLastColumn()).getValues()[0];
+  if(!titles.includes("Bonus parent ID"))throw Error("Add bonus fields first");
+  formatResults_(sheet,ref+source.getRange(1,source.getLastColumn()).getA1Notation().replace(/1$/,""));
+}
+
+function formatResults_(sheet,range) {
   const grid = REACHY_RESULTS([["date"]]);
   const n = grid.length;
   sheet.setRightToLeft(true).setFrozenRows(4);
-  sheet.setColumnWidth(1,210).setColumnWidths(2,10,90);
+  sheet.setColumnWidth(1,236).setColumnWidths(2,10,90);
   sheet.getRange(1,1,n+3,11).setFontFamily("Arial").setFontSize(11).setVerticalAlignment("middle").setHorizontalAlignment("center");
   sheet.setRowHeights(1,n+3,28);
   sheet.getRange("A1:K1").merge().setValue("Reachy Mini    /    תוצאות בזמן אמת     •     מגדלי האנוי").setBackground("#162643").setFontColor("white").setFontSize(16);
@@ -95,13 +120,12 @@ function openReachyResults() {
   sheet.getRange(5,1,n-2,1).setHorizontalAlignment("right");
   for (let i=1;i<n-1;i++){
     const label=grid[i][0], row=i+4;
-    const emphasis=["מפגשים","שאלוני סיום","קרבה","שיעור היענות"].includes(label);
+    const emphasis=["מפגשים","שאלוני סיום","קרבה","שיעור היענות","בונוס 6 · משחקים","בונוס · שאלונים"].includes(label);
     if(emphasis)sheet.getRange(row,1,1,11).setFontWeight("bold");
     sheet.getRange(row,2,1,5).setBackground(emphasis?"#d8e3ff":i%2?"#eff4ff":"#f8faff");
     sheet.getRange(row,7,1,5).setBackground(emphasis?"#c4f1e6":i%2?"#e8faf4":"#f6fffc");
-    sheet.getRange(row,2,1,10).setNumberFormat(label==="שיעור היענות"?"0.0%":(i>=8&&i<=11)||i>=23?"0.00":"0");
+    sheet.getRange(row,2,1,10).setNumberFormat(label.endsWith("שיעור היענות")?"0.0%":(i>=8&&i<=11)||(i>=23&&i<=32)||i>=45?"0.00":"0");
   }
   sheet.getRange(n+3,1,1,11).setBackground("#e3eaf5");
   sheet.getRange("A4").setFormula("=REACHY_RESULTS("+range+")");
-  book.setActiveSheet(sheet);
 }

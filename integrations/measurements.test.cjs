@@ -121,3 +121,18 @@ for (const [i, exposure] of ["none","contact","clue"].entries()) {
   assert.throws(()=>api.recordStudyResponse({...v5,exposure:null}));
 }
 console.log("V5 exposure-specific form routing and missing ratings passed.");
+const bonusId = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+const feedback = {...base, id:bonusId, stage:"bonus_feedback", ratings:{bonusUseful:1,bonusReuse:7}};
+assert.throws(()=>api.recordStudyResponse(feedback), /Missing six-ring/);
+api.recordStudyResponse({...task,id:bonusId,disks:6,events:[{...events[0],round:"bonus",parentId:id},...events.slice(1)]});
+assert.throws(()=>api.recordStudyResponse({...feedback,code:"OTHER"}),/Missing six-ring/);
+assert.throws(()=>api.recordStudyResponse({...feedback,ratings:{bonusUseful:0,bonusReuse:4}}),/invalid rating/);
+const nBonus=rows.length;
+api.recordStudyResponse(feedback);api.recordStudyResponse(feedback);
+assert.equal(rows.length,nBonus+1);
+const itemBonus=rows.at(-1).row;
+assert.equal(itemBonus["Round"],"bonus");
+assert.equal(itemBonus["Bonus help availability"],"1");
+assert.equal(itemBonus["Bonus choose Reachy again"],"7");
+assert.equal(itemBonus["Current stress"],undefined);
+console.log("Separate bonus feedback, linked run, range validation and idempotent retry passed.");

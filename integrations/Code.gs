@@ -1,4 +1,5 @@
 const METRICS = {
+  bonusUseful: "Bonus help availability", bonusReuse: "Bonus choose Reachy again", bonusParent: "Bonus parent ID",
   studyVersion: "Study version", exposure: "Help interaction", cheers: "Encouragements",
   age: "Age (years)", sex: "Sex",
   roundName: "Round", played: "Audio starts", finished: "Audio completions", failed: "Audio failures",
@@ -59,6 +60,8 @@ function metrics_(data) {
   if (!es.length) return a;
   const round = es.find(e => e.type === "assignment")?.round;
   a.roundName = round === "bonus" ? "bonus" : data.stage;
+  const parent = es.find(e=>e.type==="assignment")?.parentId;
+  if (round==="bonus" && /^[a-f0-9-]{36}$/.test(parent||"")) a.bonusParent = parent;
   a.played = count("audio_started");
   a.finished = count("audio_ended");
   a.failed = count("audio_failed");
@@ -161,13 +164,15 @@ function doPost(e) {
 
 function recordStudyResponse(data, validateOnly = false) {
   if (!/^[a-f0-9-]{36}$/.test(data.id || "") || !/^[A-Za-z0-9_-]{1,32}$/.test(data.code || "")
-      || !["before", "solo", "between", "assisted", "after"].includes(data.stage) || !["friendly", "direct"].includes(data.condition)) {
+      || !["before", "solo", "between", "assisted", "after", "bonus_feedback"].includes(data.stage) || !["friendly", "direct"].includes(data.condition)) {
     throw new Error("Invalid study record");
   }
   const isPuzzle = ["solo", "assisted"].includes(data.stage);
   const isAfter = data.stage === "after";
   const exposure = isAfter ? exposure_(data) : null;
-  const ratings = isPuzzle ? [] : ["stress"];
+  const isBonusFeedback = data.stage === "bonus_feedback";
+  const ratings = isBonusFeedback ? ["bonusUseful", "bonusReuse"] : isPuzzle ? [] : ["stress"];
+  if (isBonusFeedback && (data.events || data.checks || !data.assignment)) throw new Error("Invalid bonus feedback");
   if (isAfter) {
     ratings.push("reuse","warmth");
     if (!exposure || exposure === "clue") ratings.push(...RAPPORT,"competence");
@@ -199,6 +204,7 @@ function recordStudyResponse(data, validateOnly = false) {
   const form = FormApp.openById(properties.getProperty("FORM_ID"));
   const items = Object.fromEntries(form.getItems().map(item => [item.getTitle(), item]));
   const answers = { key, code: data.code, ...assignmentAnswers_(data), stage: data.stage, ...metrics_(data) };
+  if (isBonusFeedback) answers.roundName = "bonus";
   for (const field of ratings) answers[field] = data.ratings[field];
   if (isPuzzle) Object.assign(answers, { pegs: data.pegs, disks: data.disks, outcome: data.outcome, durationMs: data.durationMs, events: encodeTimeline_(data.events) });
   const response = form.createResponse();
@@ -222,6 +228,13 @@ function recordStudyResponse(data, validateOnly = false) {
   try {
     const keyItem = items[FIELDS.key];
     const duplicate = form.getResponses().some(saved => saved.getResponseForItem(keyItem)?.getResponse() === key);
+    if (isBonusFeedback && !validateOnly && !duplicate) {
+      const matches = saved => saved.getResponseForItem(keyItem)?.getResponse() === data.id + ":assisted" &&
+        saved.getResponseForItem(items[FIELDS.roundName])?.getResponse() === "bonus" &&
+        saved.getResponseForItem(items[FIELDS.code])?.getResponse() === data.code &&
+        saved.getResponseForItem(items[FIELDS.disks])?.getResponse() === "6";
+      if (!form.getResponses().some(matches)) throw new Error("Missing six-ring bonus");
+    }
     if (!duplicate && !validateOnly) response.submit();
   } finally {
     properties.deleteProperty(reservation);
